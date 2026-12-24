@@ -9,7 +9,7 @@ Reply with one JSON object and nothing else:
 {"changes": [...], "unsure": [...]}
 
 Each change is one of:
-{"op":"add_person","temp_id":"p1","name":"<exactly as spelled in the transcript, no honorific>","name_latin":"<the name in English letters>","nicknames":[],"gender":"m|f","living":true|false,"place":"...","birth_year":1950,"death_year":2001,"evidence":"<words copied from the transcript>"}
+{"op":"add_person","temp_id":"p1","name":"<exactly as spelled in the transcript, no honorific>","name_latin":"<the name as Indian families usually spell it in English: किरण is Kiran, कमला is Kamla>","nicknames":[],"gender":"m|f","living":true|false,"place":"...","birth_year":1950,"death_year":2001,"evidence":"<words copied from the transcript>"}
 {"op":"update_person","person":"e3","place":"...","evidence":"..."}   (same optional fields as add_person)
 {"op":"add_relation","of":"e1","word":"tau","person":"p1","evidence":"..."}   (read it as: e1's tau is p1)
 {"op":"add_link","type":"parent_of|spouse_of","from":"p1","to":"p2","evidence":"..."}   (p1 is the parent of p2)
@@ -21,7 +21,7 @@ Relation words you may use: ${RELATION_WORDS.join(", ")}.
 Rules:
 - Record only what was said. Never guess a name, a relation, a year or a place. Leave out fields that were not said.
 - "evidence" must be copied from the transcript word for word, in the same script. Keep it short.
-- Use the relation word the speaker used. "Mere tau Ramesh": of = the speaker, word = tau, person = Ramesh. "Ramesh ki patni Kamla": of = Ramesh, word = patni, person = Kamla. For "unke" or "unki", "of" is the person being talked about.
+- Use the relation word the speaker used. "Mere tau Ramesh": of = the speaker, word = tau, person = Ramesh. "Ramesh ki patni Kamla": of = Ramesh, word = patni, person = Kamla. For "unke" or "unki", "of" is the person being talked about. A title with no owner, such as "phuphaji Mahesh", is of the speaker.
 - For an English word, use the matching relation word only when the side of the family and the age are clear. "Uncle" alone is unsure.
 - Do not add people who have no name. Do not add someone already on the tree; use their id.
 - Add a story for anything told about a person's life: work, a place they lived, a habit, an event. Not for names and relations alone.

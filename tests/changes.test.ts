@@ -75,6 +75,14 @@ describe("relation words against what was said", () => {
     expect(relation("e2", "bada_bhai", "e3", "उनके बड़े भाई रमेश")).toBe(true);
     expect(relation("e1", "tau", "e3", "उनके बड़े भाई रमेश")).toBe(true);
   });
+  it("takes a title with no owner to be the speaker's own relative", () => {
+    const said = "बुआ किरण आगरा में थीं, फूफाजी महेश रेलवे में थे, और उनके मामा राजू थे";
+    const of = (who: string, word: string, evidence: string) =>
+      check([{ op: "add_relation", of: who, word, person: "e3", evidence }], said, ["e1", "e2", "e3"]).changes.length;
+    expect(of("e2", "phupha", "फूफाजी महेश")).toBe(0);
+    expect(of("e1", "phupha", "फूफाजी महेश")).toBe(1);
+    expect(of("e2", "mama", "उनके मामा राजू")).toBe(1);
+  });
   it("does not judge words it does not know", () => {
     expect(relation("e1", "tau", "e3", "रमेश थे")).toBe(true);
   });

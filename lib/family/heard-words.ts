@@ -43,6 +43,14 @@ const HEARD: [forms: string, supports: RelationWord[]][] = [
 const SUPPORTS = new Map(HEARD.flatMap(([forms, words]) => forms.split(" ").map((f) => [normalise(f), words] as const)));
 const MY = new Set(["मेरे", "मेरी", "मेरा", "हमारे", "हमारी", "हमारा", "mere", "meri", "mera", "hamare", "hamari", "hamara", "my", "our"]);
 
+/** Titles such as "phuphaji Mahesh" mean the speaker's own phupha unless somebody else is named as the owner. */
+const TITLES = new Set<RelationWord>(
+  ["dada", "dadi", "nana", "nani", "tau", "tai", "chacha", "chachi", "bua", "phupha", "mama", "mami", "mausi", "mausa"],
+);
+const SOMEONES = new Set(
+  "के की का उनके उनकी उनका उसके उसकी उसका इनके इनकी इनका अपने अपनी ke ki ka unke unki unka uske uski inke inki apne apni his her their s".split(" "),
+);
+
 /** What is wrong with a relation, given the words quoted for it, or null when they agree. */
 export function relationProblem(r: { person: string; word: RelationWord; of: string; evidence: string }, teller: string): string | null {
   const said = normalise(r.evidence).split(" ");
@@ -53,6 +61,9 @@ export function relationProblem(r: { person: string; word: RelationWord; of: str
   }
   if (relations.length === 1 && said.some((w) => MY.has(w)) && r.of !== teller) {
     return `the speaker said "${r.evidence}", so "of" must be the speaker, ${teller}.`;
+  }
+  if (TITLES.has(r.word) && r.of !== teller && !said.some((w) => SOMEONES.has(w))) {
+    return `"${r.evidence}" has no word for whose ${r.word} this is, so "of" is the speaker, ${teller}. If it is someone else's, quote the word that says so.`;
   }
   return null;
 }
