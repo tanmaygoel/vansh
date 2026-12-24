@@ -1,0 +1,51 @@
+import { openFamily } from "@/lib/access";
+import { fail, failFrom, isUuid } from "@/lib/http";
+import { transcribe } from "@/lib/sarvam/speech-to-text";
+import { store } from "@/lib/store";
+
+export const maxDuration = 60;
+
+/** 30 seconds of 16 kHz 16-bit mono sound, plus the WAV header. */
+const MAX_BYTES = 30 * 16_000 * 2 + 44;
+
+/** Step 1: keep the recording and write down what was said. */
+export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
+  try {
+    const family = await openFamily((await params).token);
+    if (!family) return fail(404, "This family link does not work.");
+
+    const form = await req.formData().catch(() => null);
+    const [id, sessionId, audio] = [form?.get("id"), form?.get("session"), form?.get("audio")];
+    if (!isUuid(id) || !isUuid(sessionId) || !(audio instanceof Blob)) return fail(400, "The recording did not arrive whole.");
+    if (audio.size > MAX_BYTES) return fail(413, "That piece of speech is longer than 30 seconds.");
+
+    const db = store();
+    const session = await db.session(family.id, sessionId);
+    if (!session) return fail(404, "This conversation has ended. Please start again.");
+    const already = await db.clip(family.id, id);
+    if (already) return Response.json({ transcript: already.transcript });
+
+    const { people } = await db.tree(family.id);
+    const names = people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
+    const heard = await transcribe(audio, session.language, names);
+    // Background noise with no words is not worth keeping.
+    if (!heard.text) return Response.json({ transcript: "" });
+
+    await db.saveClip(
+      {
+        id,
+        family_id: family.id,
+        session_id: session.id,
+        storage_path: `${family.id}/${session.id}/${id}.wav`,
+        transcript: heard.text,
+        words: heard.words,
+        language: heard.language ?? session.language,
+        understood: false,
+      },
+      await audio.arrayBuffer(),
+    );
+    return Response.json({ transcript: heard.text });
+  } catch (e) {
+    return failFrom(e);
+  }
+}

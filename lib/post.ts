@@ -1,0 +1,17 @@
+/** Posts JSON or a form and returns the reply, or throws a message fit to show. */
+export async function post<T>(url: string, body?: object | FormData): Promise<T> {
+  const isForm = body instanceof FormData;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: body && !isForm ? { "Content-Type": "application/json" } : undefined,
+      body: isForm ? body : body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("No connection. Please check the internet and try again.");
+  }
+  const reply = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(reply.error ?? "Something went wrong. Please try again.");
+  return reply;
+}

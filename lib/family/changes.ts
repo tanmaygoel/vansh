@@ -1,0 +1,159 @@
+import { z } from "zod";
+import { quotedIn } from "./names";
+import { RELATION_WORDS } from "./words";
+
+/** The change list the language model returns after reading one piece of speech. */
+const evidence = z.string().min(1).max(600);
+const ref = z.string().min(1).max(40);
+const year = z.number().int().min(1700).max(2100).nullish();
+
+const facts = {
+  nicknames: z.array(z.string().min(1).max(60)).max(5).nullish(),
+  gender: z.enum(["m", "f"]).nullish(),
+  living: z.boolean().nullish(),
+  place: z.string().max(80).nullish(),
+  birth_year: year,
+  death_year: year,
+};
+
+const changeSchema = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("add_person"),
+    temp_id: ref,
+    /** Exactly as written in the transcript. */
+    name: z.string().min(1).max(80),
+    name_latin: z.string().min(1).max(80),
+    ...facts,
+    evidence,
+  }),
+  z.object({ op: z.literal("update_person"), person: ref, ...facts, evidence }),
+  z.object({
+    op: z.literal("add_relation"),
+    /** `person` is the `word` of `of`: "mere tau Ramesh" is person Ramesh, word tau, of the speaker. */
+    person: ref,
+    word: z.enum(RELATION_WORDS),
+    of: ref,
+    evidence,
+  }),
+  z.object({
+    op: z.literal("add_link"),
+    type: z.enum(["parent_of", "spouse_of"]),
+    from: ref,
+    to: ref,
+    evidence,
+  }),
+  z.object({ op: z.literal("set_order"), older: ref, younger: ref, evidence }),
+  z.object({
+    op: z.literal("add_story"),
+    about: z.array(ref).min(1).max(12),
+    text: z.string().min(1).max(4000),
+    evidence_start_word: z.number().int().min(0),
+    evidence_end_word: z.number().int().min(0),
+  }),
+]);
+
+export type Change = z.infer<typeof changeSchema>;
+
+const unsureSchema = z.object({ question: z.string().min(1).max(200), about: ref.nullish() });
+export type Unsure = z.infer<typeof unsureSchema>;
+
+export interface CheckedChanges {
+  changes: Change[];
+  unsure: Unsure[];
+  /** Plain sentences the model can act on when asked to try again. */
+  problems: string[];
+}
+
+export interface CheckContext {
+  transcript: string;
+  /** Earlier pieces and the question just asked. A name may come from here; evidence may not. */
+  recent: string[];
+  wordCount: number;
+  /** Ids of people already on the tree, as shown to the model. */
+  known: Set<string>;
+}
+
+/** Finds the JSON object in a reply that may have a code fence or stray words around it. */
+export function parseReply(reply: string): unknown {
+  const start = reply.indexOf("{");
+  const end = reply.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("The reply has no JSON object.");
+  return JSON.parse(reply.slice(start, end + 1));
+}
+
+function refsOf(c: Change): string[] {
+  switch (c.op) {
+    case "add_person":
+      return [];
+    case "update_person":
+      return [c.person];
+    case "add_relation":
+      return [c.person, c.of];
+    case "add_link":
+      return [c.from, c.to];
+    case "set_order":
+      return [c.older, c.younger];
+    case "add_story":
+      return c.about;
+  }
+}
+
+/**
+ * Keeps only changes that are well formed, point at real people and quote words
+ * the speaker actually said. Everything else is reported, never saved.
+ */
+export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
+  const problems: string[] = [];
+  const body = (raw && typeof raw === "object" ? raw : {}) as { changes?: unknown; unsure?: unknown };
+  if (!Array.isArray(body.changes)) {
+    return { changes: [], unsure: [], problems: ['"changes" must be a list.'] };
+  }
+
+  const wellFormed: { change: Change; at: string }[] = [];
+  body.changes.slice(0, 60).forEach((item, i) => {
+    const at = `changes[${i}]`;
+    const parsed = changeSchema.safeParse(item);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      problems.push(`${at}: ${issue?.path.join(".") || "item"} ${issue?.message ?? "is not valid"}`);
+      return;
+    }
+    const change = parsed.data;
+    if (change.op === "add_story") {
+      if (change.evidence_end_word < change.evidence_start_word || change.evidence_end_word >= ctx.wordCount) {
+        problems.push(`${at}: the word range must lie inside words 0 to ${ctx.wordCount - 1}.`);
+        return;
+      }
+    } else if (!quotedIn(change.evidence, ctx.transcript)) {
+      problems.push(`${at}: evidence "${change.evidence}" is not in the transcript word for word.`);
+      return;
+    }
+    if (change.op === "add_person" && ![ctx.transcript, ...ctx.recent].some((t) => quotedIn(change.name, t))) {
+      problems.push(`${at}: name "${change.name}" was not said. Copy it exactly as the transcript spells it.`);
+      return;
+    }
+    wellFormed.push({ change, at });
+  });
+
+  const temps = new Set<string>();
+  for (const { change } of wellFormed) if (change.op === "add_person") temps.add(change.temp_id);
+
+  const changes = wellFormed
+    .filter(({ change, at }) => {
+      if (change.op === "add_person" && ctx.known.has(change.temp_id)) {
+        problems.push(`${at}: temp_id "${change.temp_id}" is already a person on the tree.`);
+        return false;
+      }
+      const missing = refsOf(change).find((r) => !temps.has(r) && !ctx.known.has(r));
+      if (missing) problems.push(`${at}: there is no person "${missing}".`);
+      return !missing;
+    })
+    .map(({ change }) => change);
+
+  const unsure = (Array.isArray(body.unsure) ? body.unsure : [])
+    .map((u) => unsureSchema.safeParse(u))
+    .flatMap((r) => (r.success ? [r.data] : []))
+    .slice(0, 5);
+
+  return { changes, unsure, problems };
+}

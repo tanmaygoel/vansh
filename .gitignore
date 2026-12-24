@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# Secrets. Only .env.example is ever committed.
+.env*
+!.env.example
+
+# Family material never enters this public repo.
+/private/
+/recordings/
+*.wav
+*.webm
+*.ogg
+*.opus
+*.m4a
+*.mp3
+# Synthetic voices of the invented demo family are allowed.
+!/public/demo/**

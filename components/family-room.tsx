@@ -1,0 +1,56 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Tree } from "@/lib/family/types";
+import type { Language } from "@/lib/languages";
+import { Talk } from "./talk";
+import { TreeView } from "./tree-view";
+
+interface Props {
+  token: string;
+  name: string;
+  language: Language;
+  initialTree: Tree;
+}
+
+export function FamilyRoom({ token, name, language, initialTree }: Props) {
+  const [tree, setTree] = useState(initialTree);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const known = useRef(new Set(initialTree.people.map((p) => p.id)));
+
+  const show = useCallback((next: Tree) => {
+    const added = next.people.filter((p) => !known.current.has(p.id)).map((p) => p.id);
+    known.current = new Set(next.people.map((p) => p.id));
+    if (added.length) setFresh(new Set(added));
+    setTree(next);
+  }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    const refresh = async () => {
+      if (document.hidden) return;
+      const res = await fetch(`/api/f/${token}/tree`).catch(() => null);
+      if (res?.ok && !stopped) show((await res.json()) as Tree);
+    };
+    // Shows people added from another phone. The free database sleeps when no page is open.
+    const timer = setInterval(refresh, 5_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [token, show]);
+
+  // Until links for relatives exist, the first person on the tree is the one talking.
+  const teller = tree.people.find((p) => !p.is_placeholder);
+
+  return (
+    <main className="page">
+      <header className="top">
+        <h1>{name}</h1>
+        <span className="brand">वंश Vansh</span>
+      </header>
+      {teller && <Talk token={token} teller={teller} language={language} onTree={show} />}
+      <TreeView tree={tree} rootId={teller?.id} fresh={fresh} />
+    </main>
+  );
+}

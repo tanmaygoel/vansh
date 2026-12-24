@@ -1,0 +1,118 @@
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { applyChanges } from "@/lib/family/apply";
+import { memoryStore } from "@/lib/store/memory";
+import { postgresStore, type Files } from "@/lib/store/postgres";
+import type { Clip, Store } from "@/lib/store/types";
+import { add, named, person, relate } from "./helpers";
+
+/** Runs the real migration and the real queries on Postgres inside the test. */
+async function realPostgres(): Promise<Store> {
+  const db = new PGlite();
+  await db.exec(readFileSync("db/001_family_archive.sql", "utf8"));
+  const saved = new Map<string, ArrayBuffer>();
+  const files: Files = {
+    put: async (path, data) => void saved.set(path, data),
+    get: async (path) => saved.get(path) ?? null,
+  };
+  return postgresStore(async (text, params) => (await db.query<Record<string, unknown>>(text, params)).rows, files);
+}
+
+describe.each([
+  ["Postgres", realPostgres],
+  ["memory", async () => memoryStore()],
+])("%s store", (_, open) => {
+  let db: Store;
+  beforeAll(async () => {
+    db = await open();
+  });
+
+  async function begin() {
+    const hash = randomUUID();
+    const me = person(randomUUID(), "Mohan", { gender: "m", confirmed: true, living: true });
+    const family = await db.createFamily({ name: "Test", language: "hi-IN", token_hash: hash }, me);
+    const session = await db.createSession({ family_id: family.id, teller_person: me.id, language: "hi-IN" });
+    const clip = async (): Promise<Clip> => {
+      const c: Clip = {
+        id: randomUUID(),
+        family_id: family.id,
+        session_id: session.id,
+        storage_path: `${randomUUID()}.wav`,
+        transcript: "मेरे ताऊ",
+        words: [{ w: "मेरे", start: 0, end: 0.4 }],
+        language: "hi-IN",
+        understood: false,
+      };
+      await db.saveClip(c, new ArrayBuffer(8));
+      return c;
+    };
+    const say = async (word: string, name: string) => {
+      const c = await clip();
+      const plan = applyChanges(await db.tree(family.id), [add("p1", name), relate("p1", word, me.id)], [{ question: `${name}?` }], {
+        clipId: c.id,
+        language: "hi-IN",
+        words: c.words,
+        newId: randomUUID,
+      });
+      return { c, plan, saved: await db.commit(c, plan) };
+    };
+    return { hash, me, family, session, clip, say };
+  }
+
+  it("opens a family by its link and no other", async () => {
+    const { hash, family, me } = await begin();
+    expect(await db.familyByToken(hash)).toMatchObject({ id: family.id, name: "Test", languages: ["hi-IN"] });
+    expect(await db.familyByToken("wrong")).toBeNull();
+    expect((await db.tree(family.id)).people).toEqual([me]);
+  });
+
+  it("reads back exactly the tree it was given", async () => {
+    const { say, family } = await begin();
+    const first = await say("tau", "Ramesh");
+    expect(await db.tree(family.id)).toEqual(first.plan.tree);
+    // Naming the father removes the unnamed placeholder and moves its links.
+    const second = await say("pita", "Harish");
+    const tree = await db.tree(family.id);
+    const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+    expect(tree.people.toSorted(byId)).toEqual(second.plan.tree.people.toSorted(byId));
+    expect(tree.links.toSorted(byId)).toEqual(second.plan.tree.links.toSorted(byId));
+    expect(tree.orders).toMatchObject([{ older: named(tree, "Ramesh").id, younger: named(tree, "Harish").id }]);
+  });
+
+  it("records a clip only once", async () => {
+    const { say, family } = await begin();
+    const { c, plan, saved } = await say("mama", "Vinod");
+    expect(saved).toBe(true);
+    expect(await db.commit(c, plan)).toBe(false);
+    expect(await db.tree(family.id)).toEqual(plan.tree);
+  });
+
+  it("keeps the recording, and hides it from other families", async () => {
+    const [a, b] = [await begin(), await begin()];
+    const c = await a.clip();
+    expect(await db.clip(a.family.id, c.id)).toMatchObject({ transcript: "मेरे ताऊ", words: c.words, understood: false });
+    expect(await db.clip(b.family.id, c.id)).toBeNull();
+    expect(await db.session(b.family.id, a.session.id)).toBeNull();
+    expect((await db.audio(c.storage_path))?.byteLength).toBe(8);
+  });
+
+  it("returns the latest clips, oldest first", async () => {
+    const { clip, session } = await begin();
+    const ids = [(await clip()).id, (await clip()).id, (await clip()).id];
+    expect((await db.recentClips(session.id, 2)).map((c) => c.id)).toEqual(ids.slice(1));
+  });
+
+  it("tracks which questions were asked", async () => {
+    const { say, session } = await begin();
+    await say("bua", "Kiran");
+    const [waiting] = await db.questions(session.id);
+    expect(waiting).toMatchObject({ text: "Kiran?", asked_at: null });
+    await db.markAsked(session, { id: waiting!.id, text: "Kiran kaun?", about: null });
+    await db.markAsked(session, { id: null, text: "Aur?", about: null });
+    const after = await db.questions(session.id);
+    expect(after.map((q) => q.text)).toEqual(["Kiran kaun?", "Aur?"]);
+    expect(after.every((q) => q.asked_at)).toBe(true);
+  });
+});

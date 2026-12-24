@@ -1,0 +1,104 @@
+import "server-only";
+import type { Story, Tree } from "@/lib/family/types";
+import type { AskedQuestion, Clip, Family, Session, Store } from "./types";
+
+/** Runs one parameterised query. Neon in the app, an in-process Postgres in the tests. */
+export type Query = (text: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
+
+export interface Files {
+  put(path: string, data: ArrayBuffer): Promise<void>;
+  get(path: string): Promise<ArrayBuffer | null>;
+}
+
+const PERSON = "id, names, nicknames, gender, living, place, birth_year, death_year, is_placeholder, confirmed, clip_id, evidence";
+const CLIP = "id, family_id, session_id, storage_path, transcript, words, language, understood";
+const SESSION = "id, family_id, teller_person, language";
+
+export function postgresStore(query: Query, files: Files): Store {
+  const all = async <T>(text: string, ...params: unknown[]) => (await query(text, params)) as T[];
+  const one = async <T>(text: string, ...params: unknown[]) => (await all<T>(text, ...params))[0] ?? null;
+
+  return {
+    async createFamily({ name, language, token_hash }, teller) {
+      return (await one<Family>(
+        `with f as (insert into families (name, languages, token_hash) values ($1, array[$2], $3) returning id, name, languages),
+              p as (insert into people (id, family_id, names, gender, living, confirmed)
+                    select $4::uuid, f.id, $5::jsonb, $6, true, true from f)
+         select * from f`,
+        name,
+        language,
+        token_hash,
+        teller.id,
+        JSON.stringify(teller.names),
+        teller.gender,
+      ))!;
+    },
+    familyByToken: (hash) => one<Family>("select id, name, languages from families where token_hash = $1", hash),
+    async tree(id) {
+      // One statement, so people and links always come from the same moment.
+      const row = await one<{ tree: Tree }>(
+        `select json_build_object(
+           'people', (select coalesce(json_agg(p order by seq), '[]') from (select seq, ${PERSON} from people where family_id = $1) p),
+           'links', (select coalesce(json_agg(l order by seq), '[]') from
+             (select seq, id, type, from_person, to_person, confirmed, clip_id, evidence from links where family_id = $1) l),
+           'orders', (select coalesce(json_agg(o order by seq), '[]') from
+             (select seq, id, older, younger, clip_id, evidence from sibling_orders where family_id = $1) o)
+         ) as tree`,
+        id,
+      );
+      const { people, links, orders } = row!.tree;
+      const bare = <T extends object>(rows: T[]) => rows.map(({ seq: _, ...r }: T & { seq?: number }) => r as unknown as T);
+      return { people: bare(people), links: bare(links), orders: bare(orders) };
+    },
+    stories: (id) =>
+      all<Story>("select id, text, language, people, clip_id, start_ms, end_ms from stories where family_id = $1 order by seq", id),
+    async createSession(s) {
+      return (await one<Session>(
+        `insert into sessions (family_id, teller_person, language, consent_at) values ($1, $2, $3, now()) returning ${SESSION}`,
+        s.family_id,
+        s.teller_person,
+        s.language,
+      ))!;
+    },
+    session: (familyId, id) => one<Session>(`select ${SESSION} from sessions where family_id = $1 and id = $2`, familyId, id),
+    clip: (familyId, id) => one<Clip>(`select ${CLIP} from clips where family_id = $1 and id = $2`, familyId, id),
+    async recentClips(sessionId, count) {
+      const rows = await all<Clip>(`select ${CLIP} from clips where session_id = $1 order by seq desc limit $2`, sessionId, count);
+      return rows.reverse();
+    },
+    async saveClip(c, audio) {
+      // The recording goes first: a transcript must never exist without the voice behind it.
+      await files.put(c.storage_path, audio);
+      await query(
+        `insert into clips (id, family_id, session_id, storage_path, transcript, words, language)
+         values ($1, $2, $3, $4, $5, $6::jsonb, $7) on conflict (id) do nothing`,
+        [c.id, c.family_id, c.session_id, c.storage_path, c.transcript, JSON.stringify(c.words), c.language],
+      );
+    },
+    async commit(clip, { save, remove, questions, problems }) {
+      const row = await one<{ saved: boolean }>(
+        "select commit_plan($1, $2, $3, $4::jsonb) as saved",
+        clip.family_id,
+        clip.session_id,
+        clip.id,
+        JSON.stringify({ save, remove, questions, problems }),
+      );
+      return row!.saved;
+    },
+    questions: (sessionId) =>
+      all<AskedQuestion>("select id, text, about, asked_at from questions where session_id = $1 order by seq", sessionId),
+    async markAsked(session, q) {
+      if (q.id) {
+        await query("update questions set text = $1, asked_at = now() where id = $2 and session_id = $3", [q.text, q.id, session.id]);
+      } else {
+        await query("insert into questions (family_id, session_id, text, about, asked_at) values ($1, $2, $3, $4, now())", [
+          session.family_id,
+          session.id,
+          q.text,
+          q.about,
+        ]);
+      }
+    },
+    audio: (path) => files.get(path),
+  };
+}

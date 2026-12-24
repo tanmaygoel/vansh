@@ -1,0 +1,49 @@
+# वंश Vansh
+
+Your parents talk, and the family tree draws itself.
+
+A parent speaks in Hindi, or a mix of Hindi and English. Vansh writes down what they say, finds the people and how they are related, draws them on the tree, and asks the next question aloud. Every person on the tree points back to the recording and the exact words they came from.
+
+Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More track.
+
+## What works today
+
+- Talk to the page and watch people appear on the tree
+- Relations placed by fixed rules: "mere tau Ramesh" adds Ramesh as the older brother of the speaker's father, with an unnamed father in between until someone names him
+- Short follow-up questions, spoken aloud, chosen from what the tree is missing
+- Anything unclear is asked back to the speaker and not saved
+
+Coming before 30 December: relation words from each viewer's side, stories in the teller's own voice, links that relatives can answer, Hindi and English, and a printed book.
+
+## How Sarvam is used
+
+| Step | Model | Code |
+|---|---|---|
+| Speech to text, helped by family names already on the tree, with word times | Saaras v4 | `lib/sarvam/speech-to-text.ts` |
+| Finding people, relations and stories, and writing the next question | Sarvam 105B | `lib/family/understand.ts`, `lib/family/interview.ts` |
+| Speaking the question | Bulbul v4 Flash | `lib/sarvam/text-to-speech.ts` |
+
+The model never decides where a person goes on the tree. It reports the relation word it heard and quotes the speaker's words. Code then checks the quote against the transcript (`lib/family/changes.ts`) and works out the links (`lib/family/apply.ts`).
+
+## Run it
+
+You need Node 22 or newer and a [Sarvam API key](https://dashboard.sarvam.ai).
+
+```sh
+npm install
+cp .env.example .env.local   # then fill in SARVAM_API_KEY
+npm run dev
+```
+
+Without a database, families are kept in memory and are lost when the server stops. To keep them, set `DATABASE_URL` to a [Neon](https://neon.com) Postgres database and run `npm run db:migrate`. On Vercel, connect a Neon database and a private Blob store to the project, and set `SARVAM_API_KEY` and `VANSH_PASSCODE`. The tables are created during the build.
+
+```sh
+npm test                # rules, checks, audio cutting and layout
+npm run check:sarvam    # one real round trip through each Sarvam model
+```
+
+## Privacy
+
+- The home page shows an invented family. No real person is described in this repository.
+- A real family opens only with its secret link. The database stores a hash of the link, not the link.
+- Recording starts only after the speaker agrees. Recordings stay in private storage and are sent to Sarvam to be transcribed.

@@ -1,0 +1,49 @@
+import { randomUUID } from "node:crypto";
+import { openFamily } from "@/lib/access";
+import { applyChanges } from "@/lib/family/apply";
+import { understand } from "@/lib/family/understand";
+import { fail, failFrom, isUuid } from "@/lib/http";
+import { store } from "@/lib/store";
+
+export const maxDuration = 60;
+
+/** Steps 2 to 4: find people and relations in what was said, check them, and add them to the tree. */
+export async function POST(_: Request, { params }: { params: Promise<{ token: string; clip: string }> }) {
+  try {
+    const { token, clip: clipId } = await params;
+    const family = await openFamily(token);
+    if (!family) return fail(404, "This family link does not work.");
+    const db = store();
+    const clip = isUuid(clipId) ? await db.clip(family.id, clipId) : null;
+    if (!clip) return fail(404, "That recording was not found.");
+    const session = await db.session(family.id, clip.session_id);
+    if (!session) return fail(404, "This conversation has ended. Please start again.");
+
+    const [tree, clips, questions] = await Promise.all([
+      db.tree(family.id),
+      db.recentClips(session.id, 3),
+      db.questions(session.id),
+    ]);
+    if (clip.understood) return Response.json({ tree });
+
+    const checked = await understand({
+      tree,
+      tellerId: session.teller_person,
+      transcript: clip.transcript,
+      words: clip.words,
+      recent: clips.filter((c) => c.id !== clip.id).map((c) => c.transcript),
+      lastQuestion: questions.filter((q) => q.asked_at).at(-1)?.text ?? null,
+    });
+    const plan = applyChanges(tree, checked.changes, checked.unsure, {
+      clipId: clip.id,
+      language: clip.language,
+      words: clip.words,
+      newId: randomUUID,
+    });
+    plan.problems.unshift(...checked.problems);
+    const saved = await db.commit(clip, plan);
+    return Response.json({ tree: saved ? plan.tree : await db.tree(family.id) });
+  } catch (e) {
+    return failFrom(e);
+  }
+}
