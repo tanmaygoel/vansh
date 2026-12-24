@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { DEMO_ROOT, demoTree } from "./demo";
+import { DEMO_CLIPS, DEMO_ROOT, demoTree } from "./demo";
 import { applyChanges } from "./family/apply";
 import type { Change } from "./family/changes";
 import { findGaps } from "./family/gaps";
@@ -10,7 +10,7 @@ import { matchPeople, type Same } from "./family/match";
 import { saysYes } from "./family/yes";
 import { forTranslation } from "./family/moments";
 import { understand } from "./family/understand";
-import { translate } from "./sarvam/translate";
+import { translate, translateStory } from "./sarvam/translate";
 import { probabilities } from "./sarvam/prism";
 import { RELATION_STEPS, type RelationWord, type Step as RelationStep } from "./family/words";
 import { transcribe } from "./sarvam/speech-to-text";
@@ -191,6 +191,22 @@ export async function checkEverything(): Promise<Step[]> {
     const english = await translate(forTranslation(said, known.people, "en-IN"), "hi-IN", "en-IN");
     if (!/Kiran/.test(english) || !/Chacha Ramesh/i.test(english)) throw new Error(english);
     return [null, english];
+  });
+
+  await run("Translations side by side", async () => {
+    const stories = DEMO_CLIPS.filter((c) => ["seat", "vaidya", "brother", "wedding"].includes(c.id));
+    const rows = await Promise.all(
+      stories.map(async (c) => {
+        const source = forTranslation(c.text, demoTree().people, "en-IN");
+        const [a, b, d] = await Promise.all([
+          translateStory(source, "hi-IN", "en-IN"),
+          translate(source, "hi-IN", "en-IN"),
+          translate(source, "hi-IN", "en-IN", "sarvam-translate:v1"),
+        ]);
+        return `${c.id} A: ${a} B: ${b} C: ${d}`;
+      }),
+    );
+    return [null, rows.join(" || ")];
   });
 
   const audio = await run("Bulbul v4 Flash speaks", async () => {
