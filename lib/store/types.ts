@@ -53,6 +53,9 @@ export interface Store {
   stories(familyId: string): Promise<Story[]>;
   story(familyId: string, id: string): Promise<(Story & { translations: Record<string, string> }) | null>;
   saveTranslation(familyId: string, storyId: string, language: Language, text: string): Promise<void>;
+  /** The code printed for each story. It opens that story alone. */
+  listenCodes(familyId: string): Promise<Map<string, string>>;
+  storyByCode(code: string): Promise<{ family_id: string; id: string } | null>;
   /** The named recordings, with who was talking. */
   clipTexts(familyId: string, ids: string[]): Promise<ClipText[]>;
   /** With an invite, its question is the first one asked. */

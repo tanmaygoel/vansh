@@ -57,7 +57,7 @@ interface Playing {
 const SILENCE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 
 /** Plays one sound at a time, and says which word is being spoken. */
-function usePlayer(onLight: (people: Set<string>) => void) {
+export function usePlayer(onLight: (people: Set<string>) => void) {
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [error, setError] = useState("");
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -155,7 +155,7 @@ const READ_IN: [Language, string][] = [
   ["en-IN", "English"],
 ];
 
-function StoryCard({ moment, teller, source, player, readIn }: { moment: Moment; teller: string; source: StorySource; player: Player; readIn: Language }) {
+export function StoryCard({ moment, teller, source, player, readIn }: { moment: Moment; teller: string; source: StorySource; player: Player; readIn: Language }) {
   const [language, setLanguage] = useState<string>(moment.language);
   const [texts, setTexts] = useState<Record<string, string>>({ [moment.language]: moment.text });
   const [error, setError] = useState("");
@@ -204,7 +204,7 @@ function StoryCard({ moment, teller, source, player, readIn }: { moment: Moment;
           </PlayButton>
         )}
       </div>
-      {!isOriginal && <p className="soft fine">Translated by Sarvam 105B. Read aloud by a computer voice.</p>}
+      {!isOriginal && <p className="soft fine">Translated by Sarvam 105B.{source.readAloud(moment.id, language as Language) && " Read aloud by a computer voice."}</p>}
     </article>
   );
 }

@@ -5,6 +5,7 @@ import type { RelationWord } from "./family/words";
 
 /** The Kesari family is invented, and so is everything they say. No real person is described here. */
 export const DEMO_ROOT = "demo-0";
+export const DEMO_FAMILY = "The Kesari family";
 
 interface DemoClip {
   id: string;

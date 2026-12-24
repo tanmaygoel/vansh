@@ -38,6 +38,13 @@ export function memoryStore(): Store {
     async stories(id) {
       return structuredClone(stories.get(id) ?? []);
     },
+    async listenCodes(id) {
+      return new Map(stories.get(id)?.map((s) => [s.id, s.id.replaceAll("-", "")]));
+    },
+    async storyByCode(code) {
+      for (const [family_id, all] of stories) for (const s of all) if (s.id.replaceAll("-", "") === code) return { family_id, id: s.id };
+      return null;
+    },
     async story(familyId, id) {
       const s = stories.get(familyId)?.find((x) => x.id === id);
       return s ? { ...structuredClone(s), translations: { ...translations.get(id) } } : null;

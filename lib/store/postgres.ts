@@ -60,6 +60,9 @@ export function postgresStore(query: Query, files: Files): Store {
     },
     stories: (id) =>
       all<Story>("select id, text, language, people, clip_id, start_ms, end_ms from stories where family_id = $1 order by seq", id),
+    listenCodes: async (id) =>
+      new Map((await all<{ id: string; listen_code: string }>("select id, listen_code from stories where family_id = $1", id)).map((s) => [s.id, s.listen_code])),
+    storyByCode: (code) => one("select family_id, id from stories where listen_code = $1", code),
     story: (familyId, id) =>
       one("select id, text, language, translations, people, clip_id, start_ms, end_ms from stories where family_id = $1 and id = $2", familyId, id),
     async saveTranslation(familyId, storyId, language, text) {

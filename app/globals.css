@@ -184,3 +184,5 @@ input, select, textarea {
   .call:not(.talking) .ring { animation: ring 1.8s ease-out infinite; }
   @keyframes ring { from { box-shadow: 0 0 0 0 rgb(253 243 226 / .45); } to { box-shadow: 0 0 0 2.25rem rgb(253 243 226 / 0); } }
 }
+.prints { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.prints a { padding-block: .5rem; font-weight: 600; }

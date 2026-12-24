@@ -44,7 +44,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
     };
   }, [token, show]);
 
-  // Until links for relatives exist, the first person on the tree is the one talking.
+  // Whoever started the family talks here. Relatives answer from their own links.
   const teller = tree.people.find((p) => !p.is_placeholder);
 
   const named = tree.people.filter((p) => !p.is_placeholder);
@@ -67,6 +67,10 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
             <summary>Add a WhatsApp voice note</summary>
             <VoiceNote token={token} people={named} language={language} onTree={show} />
           </details>
+          <p className="prints">
+            <a href={`/f/${token}/book`}>Family book</a>
+            <a href={`/f/${token}/poster`}>Tree poster</a>
+          </p>
         </div>
       )}
       <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} startIn={language === "en-IN" ? "english" : "hindi"} />
