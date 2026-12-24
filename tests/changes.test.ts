@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkChanges, parseReply } from "@/lib/family/changes";
+import { relationProblem } from "@/lib/family/heard-words";
 import { check } from "./helpers";
 
 const said = "मेरे बड़े भाई रमेश जयपुर में रहते थे";
@@ -94,5 +95,17 @@ describe("parseReply", () => {
   });
   it("throws when there is no JSON", () => {
     expect(() => parseReply("sorry")).toThrow();
+  });
+});
+
+describe("cousins", () => {
+  const check = (word: "bhai" | "chachera_bhai" | "mamera_bhai", evidence: string, of = "e1") =>
+    relationProblem({ person: "p1", word, of, evidence }, "e1");
+
+  it("does not let a cousin be saved as a brother", () => {
+    expect(check("bhai", "मेरे चचेरे भाई अनिल")).toContain("चचेरे");
+    expect(check("chachera_bhai", "मेरे चचेरे भाई अनिल")).toBeNull();
+    expect(check("mamera_bhai", "mere chachere bhai Anil")).not.toBeNull();
+    expect(check("chachera_bhai", "mere chachere bhai Anil", "e2")).toContain("must be the speaker");
   });
 });

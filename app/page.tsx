@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TreeView } from "@/components/tree-view";
+import { FamilyTree } from "@/components/family-tree";
 import { DEMO_ROOT, demoTree } from "@/lib/demo";
 
 export default function Home() {
@@ -17,7 +17,7 @@ export default function Home() {
         <h2 id="demo">The Kesari family</h2>
         <p className="soft">A demo. This family is invented.</p>
       </section>
-      <TreeView tree={demoTree()} rootId={DEMO_ROOT} />
+      <FamilyTree tree={demoTree()} rootId={DEMO_ROOT} startIn="hindi" />
     </main>
   );
 }

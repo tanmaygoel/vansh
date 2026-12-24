@@ -1,5 +1,5 @@
 import type { Change, Unsure } from "./changes";
-import { sharesName } from "./names";
+import { fixLatin, sharesName } from "./names";
 import { nativeName, type Gender, type Link, type Person, type SiblingOrder, type Story, type Tree, type Word } from "./types";
 import { RELATION_STEPS, type Step } from "./words";
 
@@ -323,7 +323,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
   for (const c of changes) {
     if (c.op !== "add_person") continue;
     attempt(c.evidence, (d) => {
-      const names = { latin: c.name_latin.trim(), native: c.name.trim() };
+      const names = { latin: fixLatin(c.name, c.name_latin), native: c.name.trim() };
       const same = d.tree.people.filter(
         (p) => !p.is_placeholder && sharesName(p, { names, nicknames: c.nicknames ?? [] }) && !(c.gender && p.gender && c.gender !== p.gender),
       );

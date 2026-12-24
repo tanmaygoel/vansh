@@ -1,7 +1,16 @@
 import { layoutTree, NODE, type Placed } from "@/lib/family/layout";
-import { displayName, nativeName, type Tree } from "@/lib/family/types";
+import { displayName, nativeName, type Person, type Tree } from "@/lib/family/types";
 
 const NOBODY = new Set<string>();
+
+interface Props {
+  tree: Tree;
+  rootId: string | undefined;
+  fresh?: Set<string>;
+  labels?: Map<string, Label>;
+  /** Whose side the labels are written from. */
+  viewerId?: string;
+}
 
 function childLines(parents: Placed[], children: Placed[]): string[] {
   const x = parents.reduce((sum, p) => sum + p.x, 0) / parents.length;
@@ -13,7 +22,39 @@ function childLines(parents: Placed[], children: Placed[]): string[] {
   });
 }
 
-export function TreeView({ tree, rootId, fresh = NOBODY }: { tree: Tree; rootId: string | undefined; fresh?: Set<string> }) {
+interface Line {
+  text: string;
+  kind: "name" | "latin" | "relation" | "detail";
+}
+const LINE_HEIGHT = { name: 24, latin: 18, relation: 19, detail: 15 };
+
+/** Breaks a phrase over two lines at the space nearest the middle. */
+function wrap(text: string, longest: number): string[] {
+  if (text.length <= longest) return [text];
+  const spaces = [...text.matchAll(/ /g)].map((m) => m.index);
+  if (!spaces.length) return [text];
+  const cut = spaces.reduce((a, b) => (Math.abs(b - text.length / 2) < Math.abs(a - text.length / 2) ? b : a));
+  return [text.slice(0, cut), text.slice(cut + 1)];
+}
+
+function linesFor(p: Person, label: Label | undefined): Line[] {
+  const [main, latin] = [nativeName(p), displayName(p)];
+  const lines: Line[] = p.is_placeholder ? [{ text: "?", kind: "name" }] : [{ text: main, kind: "name" }];
+  if (!p.is_placeholder && main !== latin) lines.push({ text: latin, kind: "latin" });
+  if (label) {
+    lines.push(...wrap(label.text, 17).map((text) => ({ text, kind: "relation" as const })));
+    if (label.detail) lines.push(...wrap(label.detail, 23).map((text) => ({ text, kind: "detail" as const })));
+  }
+  return lines;
+}
+
+/** What to write under a name: the relation word and, where the word alone is vague, the steps behind it. */
+export interface Label {
+  text: string;
+  detail?: string;
+}
+
+export function TreeView({ tree, rootId, fresh = NOBODY, labels, viewerId }: Props) {
   const { width, height, nodes, couples, families, waiting } = layoutTree(tree, rootId);
   return (
     <div className="tree" tabIndex={0} role="region" aria-label="Family tree">
@@ -25,24 +66,21 @@ export function TreeView({ tree, rootId, fresh = NOBODY }: { tree: Tree; rootId:
           childLines(f.parents, f.children).map((d, i) => <path key={`${f.parents[0]!.person.id},${f.children[i]!.person.id}`} d={d} />),
         )}
         {nodes.map(({ person: p, x, y }) => {
-          const [main, latin] = [nativeName(p), displayName(p)];
-          const kind = [p.is_placeholder && "unnamed", fresh.has(p.id) && "fresh"].filter(Boolean).join(" ");
+          const lines = linesFor(p, labels?.get(p.id));
+          let y0 = -lines.reduce((sum, l) => sum + LINE_HEIGHT[l.kind], 0) / 2;
+          const kind = [p.is_placeholder && "unnamed", fresh.has(p.id) && "fresh", p.id === viewerId && "viewer"].filter(Boolean).join(" ");
           return (
             <g key={p.id} role="listitem" className={`node ${kind}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
-              <title>{p.is_placeholder ? "Not named yet" : latin}</title>
+              <title>{p.is_placeholder ? "Not named yet" : displayName(p)}</title>
               <rect x={-NODE.width / 2} y={-NODE.height / 2} width={NODE.width} height={NODE.height} rx={10} />
-              {p.is_placeholder ? (
-                <text y={7}>?</text>
-              ) : main === latin ? (
-                <text y={6}>{main}</text>
-              ) : (
-                <>
-                  <text y={-1}>{main}</text>
-                  <text className="latin" y={19}>
-                    {latin}
+              {lines.map((l, i) => {
+                y0 += LINE_HEIGHT[l.kind];
+                return (
+                  <text key={i} className={l.kind} y={y0 - LINE_HEIGHT[l.kind] * 0.28}>
+                    {l.text}
                   </text>
-                </>
-              )}
+                );
+              })}
             </g>
           );
         })}

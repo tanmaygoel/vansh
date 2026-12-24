@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
 import { Talk } from "./talk";
-import { TreeView } from "./tree-view";
+import { FamilyTree } from "./family-tree";
 
 interface Props {
   token: string;
@@ -50,7 +50,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
         <span className="brand">वंश Vansh</span>
       </header>
       {teller && <Talk token={token} teller={teller} language={language} onTree={show} />}
-      <TreeView tree={tree} rootId={teller?.id} fresh={fresh} />
+      <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} startIn={language === "en-IN" ? "english" : "hindi"} />
     </main>
   );
 }

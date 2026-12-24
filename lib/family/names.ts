@@ -34,3 +34,19 @@ export function quotedIn(quote: string, text: string): boolean {
   const q = normalise(quote);
   return q.length > 0 && ` ${normalise(text)} `.includes(` ${q} `);
 }
+
+/**
+ * The model sometimes drops the last vowel when it writes a Hindi name in English: किरण as "Kirn".
+ * Two plain consonants at the end of a Devanagari word always have an "a" between them.
+ */
+export function fixLatin(native: string, latin: string): string {
+  const [natives, latins] = [native.trim().split(/\s+/), latin.trim().split(/\s+/)];
+  if (natives.length !== latins.length) return latin.trim();
+  return latins
+    .map((word, i) => {
+      if (!/(?<!्)[क-ह]़?[क-ह]़?$/u.test(natives[i]!)) return word;
+      const [, start, last] = /^(.*?)((?:[bcdgjkpst]h|[a-z])?)$/i.exec(word)!;
+      return /[bcdfghjklmnpqrstvwxz]$/i.test(start!) && /^[^aeiouy]/i.test(last!) ? `${start}a${last}` : word;
+    })
+    .join(" ");
+}

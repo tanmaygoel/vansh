@@ -22,7 +22,8 @@ Rules:
 - Record only what was said. Never guess a name, a relation, a year or a place. Leave out fields that were not said.
 - "evidence" must be copied from the transcript word for word, in the same script. Keep it short.
 - Use the relation word the speaker used. "Mere tau Ramesh": of = the speaker, word = tau, person = Ramesh. "Ramesh ki patni Kamla": of = Ramesh, word = patni, person = Kamla. For "unke" or "unki", "of" is the person being talked about. A title with no owner, such as "phuphaji Mahesh", is of the speaker.
-- For an English word, use the matching relation word only when the side of the family and the age are clear. "Uncle" alone is unsure.
+- For an English word, use the matching relation word only when the side of the family and the age are clear. "Uncle" or "cousin" alone is unsure.
+- "Chachere bhai Anil" is one relation, chachera_bhai. Never shorten it to bhai.
 - Do not add people who have no name. Do not add someone already on the tree; use their id.
 - Add a story for anything told about a person's life: work, a place they lived, a habit, an event. Not for names and relations alone.
 - If something is unclear, do not add it. Put one short question for the speaker in "unsure", in the speaker's language: {"question":"...","about":"p1"}.

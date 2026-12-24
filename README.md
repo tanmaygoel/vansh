@@ -10,10 +10,11 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 
 - Talk to the page and watch people appear on the tree
 - Relations placed by fixed rules: "mere tau Ramesh" adds Ramesh as the older brother of the speaker's father, with an unnamed father in between until someone names him
+- Relation words from anyone's side, on both sides of the family and through marriage, in Hindi and English. Each language is one table over the same rules (`lib/family/relations/`)
 - Short follow-up questions, spoken aloud, chosen from what the tree is missing
 - Anything unclear is asked back to the speaker and not saved
 
-Coming before 30 December: relation words from each viewer's side, stories in the teller's own voice, links that relatives can answer, Hindi and English, and a printed book.
+Coming before 30 December: stories in the teller's own voice, links that relatives can answer, stories in Hindi and English, and a printed book.
 
 ## How Sarvam is used
 

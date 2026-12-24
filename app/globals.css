@@ -25,7 +25,7 @@ p { margin: 0; }
 a { color: var(--madder-dark); }
 :focus-visible { outline: 3px solid var(--madder); outline-offset: 3px; }
 
-.page { max-width: 68rem; margin: 0 auto; padding: 1.25rem 1.25rem 3rem; display: grid; gap: 1.5rem; }
+.page { max-width: 82rem; margin: 0 auto; padding: 1.25rem 1.25rem 3rem; display: grid; gap: 1.5rem; }
 .narrow { max-width: 30rem; }
 .top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; }
 .brand { font: 400 1.5rem/1 var(--serif); color: var(--madder); text-decoration: none; }
@@ -67,6 +67,9 @@ input, select {
 .check input { flex: none; width: 1.5rem; min-height: 1.5rem; margin: 0; accent-color: var(--madder); }
 .error { color: var(--madder-dark); font-weight: 600; }
 
+.family-tree { display: grid; gap: 1rem; min-width: 0; }
+.seen-by { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; }
+.seen-by label { flex: 1 1 9rem; max-width: 16rem; }
 .tree { overflow-x: auto; border-block: 1px solid var(--edge); padding-block: 1rem; }
 .tree svg { display: block; margin: 0 auto; }
 .tree path { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
@@ -74,6 +77,9 @@ input, select {
 .node rect { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
 .node text { text-anchor: middle; fill: var(--ink); font: 400 19px var(--serif); }
 .node text.latin { fill: var(--soft); font: 400 14px var(--sans); }
+.node text.relation { fill: var(--madder-dark); font: 600 15px var(--sans); }
+.node text.detail { fill: var(--soft); font: 400 12px var(--sans); }
+.node.viewer rect { stroke: var(--madder); stroke-width: 2.5; }
 .node.unnamed rect { fill: var(--paper); stroke-dasharray: 5 5; }
 .node.unnamed text { fill: var(--soft); }
 .node.fresh rect { stroke: var(--madder); stroke-width: 2.5; }

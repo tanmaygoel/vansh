@@ -1,6 +1,6 @@
 import type { Person, Tree } from "./types";
 
-export const NODE = { width: 132, height: 58, gap: 26, row: 134 };
+export const NODE = { width: 132, height: 104, gap: 26, row: 180 };
 
 export interface Placed {
   person: Person;

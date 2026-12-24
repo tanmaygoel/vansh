@@ -80,6 +80,18 @@ export const RELATION_STEPS = {
   salhaj: [wife, brother, wife],
   saali: [wife, sister],
   saadhu: [wife, sister, husband],
+  chachera_bhai: [father, brother, son],
+  chacheri_behen: [father, brother, daughter],
+  phuphera_bhai: [father, sister, son],
+  phupheri_behen: [father, sister, daughter],
+  mamera_bhai: [mother, brother, son],
+  mameri_behen: [mother, brother, daughter],
+  mausera_bhai: [mother, sister, son],
+  mauseri_behen: [mother, sister, daughter],
+  parpota: [son, son, son],
+  parpoti: [son, son, daughter],
+  samdhi: [{ to: "child" }, { to: "spouse" }, father],
+  samdhan: [{ to: "child" }, { to: "spouse" }, mother],
 } satisfies Record<string, Step[]>;
 
 export type RelationWord = keyof typeof RELATION_STEPS;

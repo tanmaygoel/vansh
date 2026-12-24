@@ -38,9 +38,26 @@ const HEARD: [forms: string, supports: RelationWord[]][] = [
   ["दामाद damaad damad", ["damaad"]],
   ["ससुर ससुरजी sasur", ["sasur"]],
   ["सास सासूमाँ saas", ["saas"]],
+  ["समधी samdhi", ["samdhi"]],
+  ["समधन samdhan", ["samdhan"]],
+  ["परपोता परपोते parpota parpote", ["parpota"]],
+  ["परपोती parpoti", ["parpoti"]],
 ];
 
-const SUPPORTS = new Map(HEARD.flatMap(([forms, words]) => forms.split(" ").map((f) => [normalise(f), words] as const)));
+/** "Chachere bhai" is not a "bhai": the first word settles which cousin it is. */
+const COUSINS: typeof HEARD = [
+  ["चचेरा चचेरे चचेरी chachera chachere chacheri", ["chachera_bhai", "chacheri_behen"]],
+  ["फुफेरा फुफेरे फुफेरी phuphera phuphere phupheri fufera fufere fuferi", ["phuphera_bhai", "phupheri_behen"]],
+  ["ममेरा ममेरे ममेरी mamera mamere mameri", ["mamera_bhai", "mameri_behen"]],
+  ["मौसेरा मौसेरे मौसेरी mausera mausere mauseri", ["mausera_bhai", "mauseri_behen"]],
+  [
+    "कज़िन कजिन cousin cousins",
+    ["chachera_bhai", "chacheri_behen", "phuphera_bhai", "phupheri_behen", "mamera_bhai", "mameri_behen", "mausera_bhai", "mauseri_behen"],
+  ],
+];
+
+const SUPPORTS = new Map([...HEARD, ...COUSINS].flatMap(([forms, words]) => forms.split(" ").map((f) => [normalise(f), words] as const)));
+const COUSIN_WORDS = new Set(COUSINS.flatMap(([forms]) => forms.split(" ").map(normalise)));
 const MY = new Set(["मेरे", "मेरी", "मेरा", "हमारे", "हमारी", "हमारा", "mere", "meri", "mera", "hamare", "hamari", "hamara", "my", "our"]);
 
 /** Titles such as "phuphaji Mahesh" mean the speaker's own phupha unless somebody else is named as the owner. */
@@ -54,7 +71,8 @@ const SOMEONES = new Set(
 /** What is wrong with a relation, given the words quoted for it, or null when they agree. */
 export function relationProblem(r: { person: string; word: RelationWord; of: string; evidence: string }, teller: string): string | null {
   const said = normalise(r.evidence).split(" ");
-  const relations = said.filter((w) => SUPPORTS.has(w));
+  const cousins = said.filter((w) => COUSIN_WORDS.has(w));
+  const relations = cousins.length ? cousins : said.filter((w) => SUPPORTS.has(w));
   if (relations.length === 0) return null;
   if (!relations.some((w) => SUPPORTS.get(w)!.includes(r.word))) {
     return `the speaker said "${relations.join(" ")}", which is not "${r.word}". Use the word that was said, about the person it was said of.`;
