@@ -1,4 +1,5 @@
 import type { Plan, Question } from "@/lib/family/apply";
+import type { ClipText } from "@/lib/family/moments";
 import type { Person, Story, Tree, Word } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
 
@@ -37,6 +38,10 @@ export interface Store {
   familyByToken(tokenHash: string): Promise<Family | null>;
   tree(familyId: string): Promise<Tree>;
   stories(familyId: string): Promise<Story[]>;
+  story(familyId: string, id: string): Promise<(Story & { translations: Record<string, string> }) | null>;
+  saveTranslation(familyId: string, storyId: string, language: Language, text: string): Promise<void>;
+  /** The named recordings, with who was talking. */
+  clipTexts(familyId: string, ids: string[]): Promise<ClipText[]>;
   createSession(s: { family_id: string; teller_person: string; language: Language }): Promise<Session>;
   session(familyId: string, id: string): Promise<Session | null>;
   clip(familyId: string, id: string): Promise<Clip | null>;
@@ -49,4 +54,6 @@ export interface Store {
   questions(sessionId: string): Promise<AskedQuestion[]>;
   markAsked(session: Session, question: { id: string | null; text: string; about: string | null }): Promise<void>;
   audio(path: string): Promise<ArrayBuffer | null>;
+  /** Keeps sound made by Bulbul, so that nothing is paid for twice. */
+  saveAudio(path: string, sound: ArrayBuffer): Promise<void>;
 }

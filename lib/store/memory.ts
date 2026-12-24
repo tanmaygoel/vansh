@@ -11,6 +11,7 @@ export function memoryStore(): Store {
   const sessions = new Map<string, Session>();
   const clips = new Map<string, Clip>();
   const questions = new Map<string, AskedQuestion[]>();
+  const translations = new Map<string, Record<string, string>>();
   const files = new Map<string, ArrayBuffer>();
 
   return {
@@ -29,6 +30,18 @@ export function memoryStore(): Store {
     },
     async stories(id) {
       return structuredClone(stories.get(id) ?? []);
+    },
+    async story(familyId, id) {
+      const s = stories.get(familyId)?.find((x) => x.id === id);
+      return s ? { ...structuredClone(s), translations: { ...translations.get(id) } } : null;
+    },
+    async saveTranslation(_, storyId, language, text) {
+      translations.set(storyId, { ...translations.get(storyId), [language]: text });
+    },
+    async clipTexts(familyId, ids) {
+      return [...clips.values()]
+        .filter((c) => c.family_id === familyId && ids.includes(c.id))
+        .map(({ id, transcript, words, language, session_id }) => ({ id, transcript, words, language, teller_person: sessions.get(session_id)!.teller_person }));
     },
     async createSession(s) {
       const session = { id: randomUUID(), ...s };
@@ -76,6 +89,9 @@ export function memoryStore(): Store {
       const waiting = list.find((x) => x.id === q.id);
       if (waiting) Object.assign(waiting, { text: q.text, asked_at });
       else list.push({ id: randomUUID(), text: q.text, about: q.about, on_yes: null, asked_at });
+    },
+    async saveAudio(path, sound) {
+      files.set(path, sound);
     },
     async audio(path) {
       return files.get(path) ?? null;

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { relationsFrom, type Relation } from "@/lib/family/relations";
 import { displayName, type Tree } from "@/lib/family/types";
+import { PersonPanel, type StorySource } from "./person-panel";
 import { TreeView, type Label } from "./tree-view";
 
 const guessed = (r: Relation, text: string) => (r.certain || / (ya|or|या) /.test(text) ? text : `${text} ?`);
@@ -24,22 +25,40 @@ interface Props {
   rootId: string | undefined;
   fresh?: Set<string>;
   startIn: Shown;
+  /** Where stories and recordings come from. Without it, people cannot be opened. */
+  source?: StorySource;
 }
 
-export function FamilyTree({ tree, rootId, fresh, startIn }: Props) {
+export function FamilyTree({ tree, rootId, fresh, startIn, source }: Props) {
   const [chosen, setChosen] = useState<string>();
   const [shown, setShown] = useState<Shown>(startIn);
   const named = tree.people.filter((p) => !p.is_placeholder);
   const viewerId = named.some((p) => p.id === chosen) ? chosen : rootId;
 
-  // On a phone the tree is wider than the screen, so start at the person whose side it is.
+  const [openId, setOpenId] = useState<string>();
+  const [lit, setLit] = useState<Set<string>>(new Set());
+  const open = named.find((p) => p.id === openId);
+
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const [scroller, node] = [box.current?.querySelector(".tree"), box.current?.querySelector(".viewer")];
+  /** Scrolls so that a person can be seen beside the open panel, or above it on a phone. */
+  const bring = useCallback((id: string | undefined, always: boolean) => {
+    const [scroller, node] = [box.current?.querySelector(".tree"), id && box.current?.querySelector(`[data-id="${id}"]`)];
     if (!scroller || !node) return;
     const [outer, inner] = [scroller.getBoundingClientRect(), node.getBoundingClientRect()];
-    scroller.scrollBy({ left: inner.left + inner.width / 2 - outer.left - outer.width / 2 });
-  }, [viewerId]);
+    const panel = box.current?.querySelector(".panel")?.getBoundingClientRect();
+    const isBeside = !!panel && panel.left > 0;
+    const right = isBeside ? Math.min(outer.right, panel.left) : outer.right;
+    const bottom = panel && !isBeside ? panel.top : window.innerHeight;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (always || inner.left < outer.left || inner.right > right) {
+      scroller.scrollBy({ left: inner.left + inner.width / 2 - (outer.left + right) / 2, behavior });
+    }
+    if (panel && (inner.top < 0 || inner.bottom > bottom)) window.scrollBy({ top: inner.top + inner.height / 2 - bottom / 2, behavior });
+  }, []);
+  // On a phone the tree is wider than the screen, so it starts at the person whose side it is, and follows who is named.
+  useEffect(() => bring(viewerId, true), [bring, viewerId]);
+  useEffect(() => bring(openId, false), [bring, openId]);
+  useEffect(() => bring([...lit][0], false), [bring, lit]);
 
   const labels = useMemo(() => {
     if (!viewerId) return undefined;
@@ -48,7 +67,7 @@ export function FamilyTree({ tree, rootId, fresh, startIn }: Props) {
   }, [tree, viewerId, shown]);
 
   return (
-    <div className="family-tree" ref={box}>
+    <div className={open ? "family-tree opened" : "family-tree"} ref={box}>
       {named.length > 1 && (
         <div className="seen-by">
           <label>
@@ -73,7 +92,21 @@ export function FamilyTree({ tree, rootId, fresh, startIn }: Props) {
           </label>
         </div>
       )}
-      <TreeView tree={tree} rootId={rootId} fresh={fresh} labels={labels} viewerId={viewerId} />
+      <TreeView tree={tree} rootId={rootId} fresh={fresh} labels={labels} viewerId={viewerId} lit={lit} openId={openId} onOpen={source && setOpenId} />
+      {open && source && (
+        <PersonPanel
+          key={open.id}
+          person={open}
+          tree={tree}
+          relation={open.id === viewerId ? undefined : labels?.get(open.id)?.text}
+          viewer={named.find((p) => p.id === viewerId)}
+          source={source}
+          readIn={shown === "english" ? "en-IN" : "hi-IN"}
+          onLight={setLit}
+          onView={() => setChosen(open.id)}
+          onClose={() => setOpenId(undefined)}
+        />
+      )}
     </div>
   );
 }

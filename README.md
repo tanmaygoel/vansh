@@ -11,10 +11,11 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - Talk to the page and watch people appear on the tree
 - Relations placed by fixed rules: "mere tau Ramesh" adds Ramesh as the older brother of the speaker's father, with an unnamed father in between until someone names him
 - Relation words from anyone's side, on both sides of the family and through marriage, in Hindi and English. Each language is one table over the same rules (`lib/family/relations/`)
+- Tap a person to hear the real recording. Each word is marked as it is spoken, and people light up on the tree when they are named. Stories can be read and heard in Hindi or English
 - Short follow-up questions, spoken aloud, chosen from what the tree is missing
 - Anything unclear is asked back to the speaker and not saved
 
-Coming before 30 December: stories in the teller's own voice, links that relatives can answer, stories in Hindi and English, and a printed book.
+Coming before 30 December: links that relatives can answer, and a printed book.
 
 ## How Sarvam is used
 
@@ -23,7 +24,8 @@ Coming before 30 December: stories in the teller's own voice, links that relativ
 | Speech to text, helped by family names already on the tree, with word times | Saaras v4 | `lib/sarvam/speech-to-text.ts` |
 | Finding people, relations and stories, and writing the next question | Sarvam 105B | `lib/family/understand.ts`, `lib/family/interview.ts` |
 | Judging if a new name is someone already on the tree, with a probability | Sarvam Prism | `lib/sarvam/prism.ts`, `lib/family/match.ts` |
-| Speaking the question | Bulbul v4 Flash | `lib/sarvam/text-to-speech.ts` |
+| Speaking the question, and reading stories aloud | Bulbul v4 Flash | `lib/sarvam/text-to-speech.ts` |
+| Translating stories, with names kept as the family writes them | Mayura | `lib/sarvam/translate.ts` |
 
 The live site runs that round trip once at each build and shows the result at `/api/health`.
 

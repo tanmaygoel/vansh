@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { findQuote, momentsFor, nameWords, withNamesIn, type ClipText } from "@/lib/family/moments";
+import type { Story } from "@/lib/family/types";
+import { pieces } from "@/lib/sarvam/translate";
+import { person } from "./helpers";
+
+const timed = (text: string) => text.split(" ").map((w, i) => ({ w, start: i, end: i + 0.8 }));
+const ramesh = person("r", "Ramesh", { names: { latin: "Ramesh", native: "रमेश" }, clip_id: "c", evidence: "बड़े भाई रमेश" });
+const kamla = person("k", "Kamla", { names: { latin: "Kamla", native: "कमला" }, clip_id: "c", evidence: "पत्नी कमला" });
+const text = "उनके बड़े भाई रमेश, जयपुर में दुकान चलाते थे। पत्नी कमला थीं।";
+const clip: ClipText = { id: "c", transcript: text, words: timed(text), language: "hi-IN", teller_person: "me" };
+const story: Story = { id: "s", text: "रमेश जयपुर में दुकान चलाते थे।", language: "hi-IN", people: ["r"], clip_id: "c", start_ms: 3000, end_ms: 8800 };
+const tree = { people: [ramesh, kamla], links: [], orders: [] };
+
+describe("momentsFor", () => {
+  it("gives a story its place in the recording and marks the names in it", () => {
+    const [told] = momentsFor("r", tree, [story], [clip]);
+    expect(told).toMatchObject({ kind: "story", start: 3, end: 8.8, teller: "me" });
+    expect(told!.words.map((w) => w.w)[0]).toBe("रमेश,");
+    expect(told!.words.filter((w) => w.person)).toMatchObject([{ start: 3, person: "r" }]);
+  });
+
+  it("shows the exact words that put someone on the tree", () => {
+    expect(momentsFor("k", tree, [story], [clip])).toMatchObject([{ kind: "said", text: "पत्नी कमला", start: 9, end: 10.8 }]);
+  });
+
+  it("plays the whole recording when the words were not timed", () => {
+    const untimed = { ...clip, words: clip.words.map((w) => ({ ...w, start: null, end: null })) };
+    expect(momentsFor("r", tree, [{ ...story, start_ms: null, end_ms: null }], [untimed])[0]).toMatchObject({ start: null, end: null });
+  });
+});
+
+it("prefers the person a story is about when two share a name", () => {
+  const other = person("x", "Ramesh", { names: { native: "रमेश" } });
+  expect(nameWords(timed("रमेश आए"), [other, ramesh], ["r"])[0]!.person).toBe("r");
+});
+
+it("finds a quote across punctuation", () => {
+  expect(findQuote("भाई रमेश जयपुर", clip.words)).toEqual([2, 4]);
+  expect(findQuote("कोई और", clip.words)).toBeNull();
+});
+
+it("writes names in the reader's letters before translating", () => {
+  expect(withNamesIn("रमेश और कमला, रमेशचंद्र नहीं", [ramesh, kamla], "latin")).toBe("Ramesh और Kamla, रमेशचंद्र नहीं");
+});
+
+it("cuts long text at sentences", () => {
+  expect(pieces("एक। दो। तीन।", 8)).toEqual(["एक। दो।", "तीन।"]);
+  expect(pieces("a".repeat(25), 10)).toHaveLength(3);
+});

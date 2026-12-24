@@ -8,7 +8,9 @@ import { nextQuestion } from "./family/interview";
 import { displayName, type Tree } from "./family/types";
 import { matchPeople, type Same } from "./family/match";
 import { saysYes } from "./family/yes";
+import { withNamesIn } from "./family/moments";
 import { understand } from "./family/understand";
+import { translate } from "./sarvam/translate";
 import { probabilities } from "./sarvam/prism";
 import { RELATION_STEPS, type RelationWord, type Step as RelationStep } from "./family/words";
 import { transcribe } from "./sarvam/speech-to-text";
@@ -182,6 +184,13 @@ export async function checkEverything(): Promise<Step[]> {
     const failed = wrong.filter((w) => w !== null);
     if (failed.length) throw new Error(failed.join(" || "));
     return [null, `${answers.length} of ${answers.length} answers right`];
+  });
+
+  await run("Mayura translates a story and keeps the names", async () => {
+    const said = "बुआ किरण की शादी आगरा में हुई, और चाचा रमेश ने पूरे गाँव को लड्डू खिलाए।";
+    const english = await translate(withNamesIn(said, known.people, "latin"), "hi-IN", "en-IN");
+    if (!/Kiran/.test(english) || !/Ramesh/.test(english)) throw new Error(english);
+    return [null, english];
   });
 
   const audio = await run("Bulbul v4 Flash speaks", async () => {

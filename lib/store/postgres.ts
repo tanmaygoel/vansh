@@ -1,4 +1,5 @@
 import "server-only";
+import type { ClipText } from "@/lib/family/moments";
 import type { Story, Tree } from "@/lib/family/types";
 import type { AskedQuestion, Clip, Family, Session, Store } from "./types";
 
@@ -52,6 +53,23 @@ export function postgresStore(query: Query, files: Files): Store {
     },
     stories: (id) =>
       all<Story>("select id, text, language, people, clip_id, start_ms, end_ms from stories where family_id = $1 order by seq", id),
+    story: (familyId, id) =>
+      one("select id, text, language, translations, people, clip_id, start_ms, end_ms from stories where family_id = $1 and id = $2", familyId, id),
+    async saveTranslation(familyId, storyId, language, text) {
+      await query("update stories set translations = translations || jsonb_build_object($3::text, $4::text) where family_id = $1 and id = $2", [
+        familyId,
+        storyId,
+        language,
+        text,
+      ]);
+    },
+    clipTexts: (familyId, ids) =>
+      all<ClipText>(
+        `select c.id, c.transcript, c.words, c.language, s.teller_person from clips c join sessions s on s.id = c.session_id
+         where c.family_id = $1 and c.id = any($2::uuid[]) order by c.seq`,
+        familyId,
+        ids,
+      ),
     async createSession(s) {
       return (await one<Session>(
         `insert into sessions (family_id, teller_person, language, consent_at) values ($1, $2, $3, now()) returning ${SESSION}`,
@@ -100,5 +118,6 @@ export function postgresStore(query: Query, files: Files): Store {
       }
     },
     audio: (path) => files.get(path),
+    saveAudio: (path, sound) => files.put(path, sound),
   };
 }

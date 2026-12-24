@@ -115,6 +115,24 @@ describe.each([
     expect(await db.tree(family.id)).toEqual(plan.tree);
   });
 
+  it("keeps a translation, and says who was talking", async () => {
+    const { say, clip, family, me } = await begin();
+    const { c, plan } = await say("tau", "Ramesh");
+    const id = randomUUID();
+    const [now, ramesh] = [await clip(), named(plan.tree, "Ramesh").id];
+    const told = applyChanges(plan.tree, [{ op: "add_story", about: [ramesh], text: "दुकान", evidence_start_word: 0, evidence_end_word: 0 }], [], {
+      clipId: now.id, language: "hi-IN", words: now.words, newId: () => id,
+    });
+    expect(await db.commit(now, told)).toBe(true);
+    await db.saveTranslation(family.id, id, "en-IN", "A shop");
+    await db.saveTranslation(family.id, id, "mr-IN", "दुकान होते");
+    expect(await db.story(family.id, id)).toMatchObject({ text: "दुकान", translations: { "en-IN": "A shop", "mr-IN": "दुकान होते" } });
+    expect(await db.story(randomUUID(), id)).toBeNull();
+    expect(await db.clipTexts(family.id, [c.id])).toEqual([
+      { id: c.id, transcript: c.transcript, words: c.words, language: "hi-IN", teller_person: me.id },
+    ]);
+  });
+
   it("keeps the recording, and hides it from other families", async () => {
     const [a, b] = [await begin(), await begin()];
     const c = await a.clip();

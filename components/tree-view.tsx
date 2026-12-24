@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { layoutTree, NODE, type Placed } from "@/lib/family/layout";
 import { displayName, nativeName, type Person, type Tree } from "@/lib/family/types";
 
@@ -10,6 +11,10 @@ interface Props {
   labels?: Map<string, Label>;
   /** Whose side the labels are written from. */
   viewerId?: string;
+  /** People being named in the recording that is playing. */
+  lit?: Set<string>;
+  openId?: string;
+  onOpen?: (id: string) => void;
 }
 
 function childLines(parents: Placed[], children: Placed[]): string[] {
@@ -54,11 +59,22 @@ export interface Label {
   detail?: string;
 }
 
-export function TreeView({ tree, rootId, fresh = NOBODY, labels, viewerId }: Props) {
+export function TreeView({ tree, rootId, fresh = NOBODY, labels, viewerId, lit = NOBODY, openId, onOpen }: Props) {
+  const opens = (id: string) =>
+    onOpen && {
+      role: "button",
+      tabIndex: 0,
+      onClick: () => onOpen(id),
+      onKeyDown: (e: KeyboardEvent) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        onOpen(id);
+      },
+    };
   const { width, height, nodes, couples, families, waiting } = layoutTree(tree, rootId);
   return (
     <div className="tree" tabIndex={0} role="region" aria-label="Family tree">
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="list">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group">
         {couples.map(({ a, b, married }) => (
           <path key={`${a.person.id},${b.person.id}`} className={married ? undefined : "unmarried"} d={`M${a.x} ${a.y}L${b.x} ${b.y}`} />
         ))}
@@ -68,9 +84,9 @@ export function TreeView({ tree, rootId, fresh = NOBODY, labels, viewerId }: Pro
         {nodes.map(({ person: p, x, y }) => {
           const lines = linesFor(p, labels?.get(p.id));
           let y0 = -lines.reduce((sum, l) => sum + LINE_HEIGHT[l.kind], 0) / 2;
-          const kind = [p.is_placeholder && "unnamed", fresh.has(p.id) && "fresh", p.id === viewerId && "viewer"].filter(Boolean).join(" ");
+          const kind = [p.is_placeholder && "unnamed", fresh.has(p.id) && "fresh", p.id === viewerId && "viewer", lit.has(p.id) && "lit", p.id === openId && "open"].filter(Boolean).join(" ");
           return (
-            <g key={p.id} role="listitem" className={`node ${kind}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+            <g key={p.id} data-id={p.id} className={`node ${kind}`} style={{ transform: `translate(${x}px, ${y}px)` }} {...(!p.is_placeholder && opens(p.id))}>
               <title>{p.is_placeholder ? "Not named yet" : displayName(p)}</title>
               <rect x={-NODE.width / 2} y={-NODE.height / 2} width={NODE.width} height={NODE.height} rx={10} />
               {lines.map((l, i) => {
@@ -89,7 +105,9 @@ export function TreeView({ tree, rootId, fresh = NOBODY, labels, viewerId }: Pro
         <p className="waiting soft">
           <span>Not placed yet:</span>
           {waiting.map((p) => (
-            <span key={p.id}>{nativeName(p)}</span>
+            <span key={p.id} className={onOpen && "link"} {...opens(p.id)}>
+              {nativeName(p)}
+            </span>
           ))}
         </p>
       )}

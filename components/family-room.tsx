@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
+import { familySource } from "./person-panel";
 import { Talk } from "./talk";
 import { FamilyTree } from "./family-tree";
 
@@ -22,7 +23,8 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
     const added = next.people.filter((p) => !known.current.has(p.id)).map((p) => p.id);
     known.current = new Set(next.people.map((p) => p.id));
     if (added.length) setFresh(new Set(added));
-    setTree(next);
+    // The same tree keeps the same object, so that a refresh does not disturb an open story.
+    setTree((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   }, []);
 
   useEffect(() => {
@@ -43,6 +45,8 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
   // Until links for relatives exist, the first person on the tree is the one talking.
   const teller = tree.people.find((p) => !p.is_placeholder);
 
+  const source = useMemo(() => familySource(token), [token]);
+
   return (
     <main className="page">
       <header className="top">
@@ -50,7 +54,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
         <span className="brand">वंश Vansh</span>
       </header>
       {teller && <Talk token={token} teller={teller} language={language} onTree={show} />}
-      <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} startIn={language === "en-IN" ? "english" : "hindi"} />
+      <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} startIn={language === "en-IN" ? "english" : "hindi"} />
     </main>
   );
 }
