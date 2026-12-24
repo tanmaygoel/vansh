@@ -11,10 +11,11 @@ export function demoBook() {
     family: DEMO_FAMILY,
     tree,
     reader: DEMO_ROOT,
+    language: "hi-IN",
     stories,
     tellerOf: (s) => tellers.get(s.id) ?? "",
     otherText: (s) => (english[s.id] ? { language: "en-IN", text: english[s.id]! } : null),
     listen: (s) => `${siteUrl()}/listen/demo-${s.id}`,
   });
-  return { book, tree, reader: DEMO_ROOT };
+  return { book, tree, reader: DEMO_ROOT, language: "hi-IN" as const };
 }

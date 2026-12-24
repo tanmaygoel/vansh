@@ -10,7 +10,7 @@ export default function DemoPoster() {
   return (
     <>
       <Toolbar base="/demo" downloads={POSTER_DOWNLOADS} />
-      <Poster family={DEMO_FAMILY} tree={demoTree()} reader={DEMO_ROOT} />
+      <Poster family={DEMO_FAMILY} tree={demoTree()} reader={DEMO_ROOT} language="hi-IN" />
     </>
   );
 }

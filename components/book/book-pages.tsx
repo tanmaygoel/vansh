@@ -1,6 +1,6 @@
 import "./print.css";
 import type { Book, Chapter } from "@/lib/book/book";
-import { relationsFrom } from "@/lib/family/relations";
+import { relationsFrom, type RelationLanguage } from "@/lib/family/relations";
 import type { Tree } from "@/lib/family/types";
 import { TreeView } from "../tree-view";
 import { Qr } from "./qr";
@@ -22,7 +22,7 @@ function Heading({ chapter: c }: { chapter: Chapter }) {
       {c.latin !== c.native && <p className="latin">{c.latin}</p>}
       {c.relation && (
         <p className="relation">
-          {c.relation.native} <span>{c.relation.english}</span>
+          {c.relation.native} {c.relation.english && <span>{c.relation.english}</span>}
         </p>
       )}
       {c.facts.length > 0 && <p className="facts">{c.facts.join(" · ")}</p>}
@@ -48,12 +48,13 @@ interface Props {
   book: Book;
   tree: Tree;
   reader: string;
+  language: RelationLanguage;
   bleed: boolean;
   invented?: boolean;
 }
 
-export function BookPages({ book, tree, reader, bleed, invented = false }: Props) {
-  const labels = new Map([...relationsFrom(tree, reader, "hi-IN")].map(([id, r]) => [id, { text: r.native }]));
+export function BookPages({ book, tree, reader, language, bleed, invented = false }: Props) {
+  const labels = new Map([...relationsFrom(tree, reader, language)].map(([id, r]) => [id, { text: r.native }]));
   const people = book.chapters.length + book.untold.length;
   return (
     <div className="book">

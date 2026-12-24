@@ -4,6 +4,7 @@ import { Poster } from "@/components/book/poster";
 import { Toolbar } from "@/components/book/toolbar";
 import { openFamily } from "@/lib/access";
 import { POSTER_DOWNLOADS } from "@/lib/book/downloads";
+import { wordsFor } from "@/lib/book/book";
 import { readerOf } from "@/lib/book/family-book";
 import { displayName } from "@/lib/family/types";
 import { store } from "@/lib/store";
@@ -26,7 +27,7 @@ export default async function PosterPage({ params, searchParams }: Props) {
   return (
     <>
       <Toolbar base={`/f/${token}`} reader={reader} people={people} downloads={POSTER_DOWNLOADS} />
-      <Poster family={family.name} tree={tree} reader={reader} />
+      <Poster family={family.name} tree={tree} reader={reader} language={wordsFor(family.languages[0])} />
     </>
   );
 }

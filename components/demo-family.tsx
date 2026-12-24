@@ -9,5 +9,5 @@ import { demoSource } from "./person-panel";
 
 export function DemoFamily({ tree, stories }: { tree: Tree; stories: DemoStories }) {
   const source = useMemo(() => demoSource(stories), [stories]);
-  return <FamilyTree tree={tree} rootId={DEMO_ROOT} startIn="hindi" source={source} />;
+  return <FamilyTree tree={tree} rootId={DEMO_ROOT} startIn="hi-IN" source={source} />;
 }

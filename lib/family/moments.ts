@@ -125,10 +125,12 @@ export function momentsFor(personId: string, tree: Tree, stories: Story[], clips
   return [...told, ...said];
 }
 
-/** Kin words that English has no word for. A translator turned "chacha Ramesh" into "the in-laws, Ramesh". */
+/** Words that the translator is given ready made, mostly kin words that English has no word for. A translator turned "chacha Ramesh" into "the in-laws, Ramesh". */
 const KEPT: Record<string, string> = {
   दादा: "Dada", दादी: "Dadi", नाना: "Nana", नानी: "Nani", ताऊ: "Tau", ताई: "Tai", चाचा: "Chacha", चाची: "Chachi", बुआ: "Bua", फूफा: "Phupha",
   मामा: "Mama", मामी: "Mami", मौसी: "Mausi", मौसा: "Mausa", भाभी: "Bhabhi", जीजा: "Jija", जेठ: "Jeth", जेठानी: "Jethani", देवर: "Devar", देवरानी: "Devrani", ननद: "Nanad",
+  // Heard as "laal", it became a red lantern that nobody had mentioned.
+  लालटेन: "lantern",
 };
 const KEPT_WORD = new RegExp(`(?<![\\p{L}\\p{M}])(${Object.keys(KEPT).join("|")})( ?जी)?(?![\\p{L}\\p{M}])`, "gu");
 

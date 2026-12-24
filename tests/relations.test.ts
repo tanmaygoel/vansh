@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { english, spellOut } from "@/lib/family/relations/english";
+import { bengali } from "@/lib/family/relations/bengali";
+import { gujarati } from "@/lib/family/relations/gujarati";
 import { hindi } from "@/lib/family/relations/hindi";
+import { marathi } from "@/lib/family/relations/marathi";
+import { punjabi } from "@/lib/family/relations/punjabi";
 import { relationsFrom } from "@/lib/family/relations";
 import type { Code } from "@/lib/family/relations/path";
 import type { Tree } from "@/lib/family/types";
@@ -77,6 +81,31 @@ describe("words for a route", () => {
     expect(english(codes(route)).native).toBe(en);
   });
 
+  it.each([
+    ["F B+", "kaka", "mota kaka", "taya", "jyatha"],
+    ["F B-", "kaka", "kaka", "chacha", "kaka"],
+    ["F Z H", "aatoba", "fua", "phuphar", "pishemoshai"],
+    ["M Z", "mavshi", "masi", "masi", "mashi"],
+    ["B+ W", "vahini", "bhabhi", "bharjai", "boudi"],
+    ["F B- S", "chulat bhau", "pitrai bhai", "chachera bhra", "khurtuto bhai"],
+    ["M B S", "mamebhau", "mamano dikro", "mamera bhra", "mamato bhai"],
+    ["D S", "natu", "dohitra", "dohta", "nati"],
+    ["H B-", "dir", "diyar", "dior", "deor"],
+    ["W Z H", "sadu", "sadhu", "sandhu", "bhayrabhai"],
+    ["S W F", "vyahi", "vevai", "kuram", "beyai"],
+    ["F F B+", "ajobanche mothe bhau", "dadana mota bhai", "dade de vadde bhra", "thakurdar dada"],
+    ["F B- S W", "chulat bhavachi bayko", "pitrai bhaini patni", "chachere bhra di patni", "khurtuto bhaiyer stri"],
+    ["B S S", "putanyacha mulga", "bhatrijano dikro", "bhatije da puttar", "bhaipor chhele"],
+    ["M M F", "aajiche vadil", "nanina pita", "nani de pita", "didimar baba"],
+  ])("%s in Marathi, Gujarati, Punjabi and Bengali", (route, ...said) => {
+    expect([marathi, gujarati, punjabi, bengali].map((speak) => speak(codes(route)).latin)).toEqual(said);
+  });
+
+  it("changes the word for a nephew with who is speaking", () => {
+    expect([marathi(codes("B S"), "m").latin, marathi(codes("B S"), "f").latin]).toEqual(["putanya", "bhacha"]);
+    expect([bengali(codes("Z+ S"), "m").latin, bengali(codes("Z+ S"), "f").latin]).toEqual(["bhagne", "bonpo"]);
+  });
+
   it("says when an age has to be known to choose the word", () => {
     expect(hindi(codes("F B"))).toMatchObject({ latin: "tau ya chacha", certain: false });
     expect(hindi(codes("F B+")).certain).toBe(true);
@@ -93,7 +122,7 @@ describe("words for a route", () => {
     for (let n = 0; n < 4; n++) {
       routes = routes.flatMap((r) => all.map((c) => [...r, c]));
       if (n === 3) routes = routes.filter((_, i) => i % 7 === 0);
-      for (const r of routes) for (const speak of [hindi, english]) expect(speak(r).native).not.toMatch(/undefined|^$/);
+      for (const r of routes) for (const speak of [hindi, english, marathi, gujarati, punjabi, bengali]) expect(speak(r).native).not.toMatch(/undefined|^$/);
     }
   });
 });
@@ -125,10 +154,10 @@ describe("relationsFrom", () => {
     expect(word(tree, id("Kamla"), "Kailash")).toBe("devar");
   });
 
-  it("names everyone on the demo tree from every side, in both languages", () => {
+  it("names everyone on the demo tree from every side, in every language", () => {
     const tree = demoTree();
     for (const p of tree.people) {
-      for (const language of ["hi-IN", "en-IN"] as const) expect(relationsFrom(tree, p.id, language).size).toBe(tree.people.length - 1);
+      for (const language of ["hi-IN", "en-IN", "mr-IN", "gu-IN", "pa-IN", "bn-IN"] as const) expect(relationsFrom(tree, p.id, language).size).toBe(tree.people.length - 1);
     }
   });
 

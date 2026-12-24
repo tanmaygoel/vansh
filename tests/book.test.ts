@@ -7,7 +7,7 @@ import { DEMO_ROOT, demoFamily } from "@/lib/demo";
 describe("the printed book", () => {
   const { tree, stories, tellers } = demoFamily();
   const make = (reader: string) =>
-    makeBook({ family: "Test", tree, reader, stories, tellerOf: (s) => tellers.get(s.id)!, otherText: () => null, listen: (s) => `x/${s.id}` });
+    makeBook({ family: "Test", tree, reader, language: "hi-IN", stories, tellerOf: (s) => tellers.get(s.id)!, otherText: () => null, listen: (s) => `x/${s.id}` });
   const idOf = (latin: string) => tree.people.find((p) => p.names.latin === latin)!.id;
 
   it("prints every person and every story once, oldest generation first", () => {

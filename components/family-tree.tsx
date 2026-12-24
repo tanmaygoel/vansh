@@ -1,31 +1,41 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { relationsFrom, type Relation } from "@/lib/family/relations";
+import { relationsFrom, type Relation, type RelationLanguage } from "@/lib/family/relations";
 import { displayName, type Tree } from "@/lib/family/types";
+import { LANGUAGES, type Language } from "@/lib/languages";
 import { PersonPanel, type StorySource } from "./person-panel";
 import { Tick } from "./check-person";
 import { TreeView, type Label } from "./tree-view";
 
-const guessed = (r: Relation, text: string) => (r.certain || / (ya|or|या) /.test(text) ? text : `${text} ?`);
+const guessed = (r: Relation, text: string) => (r.certain || / (ya|or|या|किंवा|કે|ਜਾਂ|বা) /.test(text) ? text : `${text} ?`);
+
+interface Way {
+  name: string;
+  language: RelationLanguage;
+  label: (r: Relation) => Label;
+}
+const inOwnScript = (r: Relation): Label => ({ text: guessed(r, r.native) });
 
 /** How relation words can be shown. A new language needs its table in lib/family/relations and one line here. */
 const SHOWN = {
-  hindi: { name: "हिन्दी", language: "hi-IN", label: (r: Relation): Label => ({ text: guessed(r, r.native) }) },
-  hindi_latin: { name: "Hindi in English letters", language: "hi-IN", label: (r: Relation): Label => ({ text: guessed(r, r.latin) }) },
-  english: {
-    name: "English",
-    language: "en-IN",
-    label: (r: Relation): Label => ({ text: guessed(r, r.native), detail: r.detail === r.native ? undefined : r.detail }),
-  },
-} as const;
+  hindi: { name: LANGUAGES["hi-IN"], language: "hi-IN", label: inOwnScript },
+  hindi_latin: { name: "Hindi in English letters", language: "hi-IN", label: (r) => ({ text: guessed(r, r.latin) }) },
+  english: { name: "English", language: "en-IN", label: (r) => ({ text: guessed(r, r.native), detail: r.detail === r.native ? undefined : r.detail }) },
+  marathi: { name: LANGUAGES["mr-IN"], language: "mr-IN", label: inOwnScript },
+  gujarati: { name: LANGUAGES["gu-IN"], language: "gu-IN", label: inOwnScript },
+  punjabi: { name: LANGUAGES["pa-IN"], language: "pa-IN", label: inOwnScript },
+  bengali: { name: LANGUAGES["bn-IN"], language: "bn-IN", label: inOwnScript },
+} satisfies Record<string, Way>;
 type Shown = keyof typeof SHOWN;
+const keys = Object.keys(SHOWN) as Shown[];
 
 interface Props {
   tree: Tree;
   rootId: string | undefined;
   fresh?: Set<string>;
-  startIn: Shown;
+  /** The family's own language. */
+  startIn: Language;
   /** Where stories and recordings come from. Without it, people cannot be opened. */
   source?: StorySource;
   /** Called when a relative has corrected something. */
@@ -34,7 +44,7 @@ interface Props {
 
 export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Props) {
   const [chosen, setChosen] = useState<string>();
-  const [shown, setShown] = useState<Shown>(startIn);
+  const [shown, setShown] = useState<Shown>(() => keys.find((key) => SHOWN[key].language === startIn) ?? "hindi");
   const named = tree.people.filter((p) => !p.is_placeholder);
   const viewerId = named.some((p) => p.id === chosen) ? chosen : rootId;
 
@@ -65,7 +75,7 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Pro
 
   const labels = useMemo(() => {
     if (!viewerId) return undefined;
-    const { language, label } = SHOWN[shown];
+    const { language, label }: Way = SHOWN[shown];
     return new Map([...relationsFrom(tree, viewerId, language)].map(([id, r]) => [id, label(r)]));
   }, [tree, viewerId, shown]);
 

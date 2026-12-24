@@ -10,7 +10,7 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 
 - Talk to the page and watch people appear on the tree
 - Relations placed by fixed rules: "mere tau Ramesh" adds Ramesh as the older brother of the speaker's father, with an unnamed father in between until someone names him
-- Relation words from anyone's side, on both sides of the family and through marriage, in Hindi and English. Each language is one table over the same rules (`lib/family/relations/`)
+- Relation words from anyone's side, on both sides of the family and through marriage, in Hindi, English, Marathi, Gujarati, Punjabi and Bengali. Each language is one table over the same rules (`lib/family/relations/`)
 - A demo family on the home page, with computer-made voices, that works without a microphone (`lib/demo.ts`, voices made at build time by `scripts/demo-voices.ts`)
 - Tap a person to hear the real recording. Each word is marked as it is spoken, and people light up on the tree when they are named. Stories can be read and heard in Hindi or English
 - Short follow-up questions, spoken aloud, chosen from what the tree is missing

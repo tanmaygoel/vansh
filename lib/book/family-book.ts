@@ -1,10 +1,11 @@
 import "server-only";
 import type { Family } from "@/lib/store/types";
 import { readStory } from "@/lib/family/read-story";
+import type { RelationLanguage } from "@/lib/family/relations";
 import type { Tree } from "@/lib/family/types";
 import { siteUrl } from "@/lib/site";
 import { store } from "@/lib/store";
-import { makeBook, otherLanguage, type Book } from "./book";
+import { makeBook, otherLanguage, wordsFor, type Book } from "./book";
 
 /** Whose side the book is written from: the person asked for, or whoever talked first. */
 export function readerOf(tree: Tree, asked: string | undefined): string | undefined {
@@ -12,11 +13,12 @@ export function readerOf(tree: Tree, asked: string | undefined): string | undefi
   return named.find((p) => p.id === asked)?.id ?? named[0]?.id;
 }
 
-export async function familyBook(family: Family, asked: string | undefined): Promise<{ book: Book; tree: Tree; reader: string } | null> {
+export async function familyBook(family: Family, asked: string | undefined): Promise<{ book: Book; tree: Tree; reader: string; language: RelationLanguage } | null> {
   const db = store();
   const [tree, stories, codes] = await Promise.all([db.tree(family.id), db.stories(family.id), db.listenCodes(family.id)]);
   const reader = readerOf(tree, asked);
   if (!reader) return null;
+  const language = wordsFor(family.languages[0]);
   const [clips, others] = await Promise.all([
     db.clipTexts(family.id, [...new Set(stories.map((s) => s.clip_id))]),
     // A story that cannot be translated now is still printed as it was told.
@@ -28,6 +30,7 @@ export async function familyBook(family: Family, asked: string | undefined): Pro
     family: family.name,
     tree,
     reader,
+    language,
     stories,
     tellerOf: (s) => teller.get(s.clip_id) ?? "",
     otherText: (s) => {
@@ -36,5 +39,5 @@ export async function familyBook(family: Family, asked: string | undefined): Pro
     },
     listen: (s) => `${siteUrl()}/listen/${codes.get(s.id)}`,
   });
-  return { book, tree, reader };
+  return { book, tree, reader, language };
 }

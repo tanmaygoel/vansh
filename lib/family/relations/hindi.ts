@@ -1,10 +1,6 @@
-import type { Named } from ".";
-import { withoutAge, type Code } from "./path";
+import { fromTable, isWoman, isYoungMan, type Words } from "./table";
 
-/** [Devanagari, Latin]. A word marked `either` covers two possible relations because an age is not known. */
-type Entry = [native: string, latin: string, either?: "either"];
-
-const WORDS: Record<string, Entry> = {
+const words: Words = {
   // Parents and their parents
   F: ["पिता", "pita"], M: ["माँ", "maa"],
   FF: ["दादा", "dada"], FM: ["दादी", "dadi"],
@@ -54,14 +50,12 @@ const WORDS: Record<string, Entry> = {
   X: ["जीवनसाथी", "jeevansaathi", "either"], Y: ["भाई या बहन", "bhai ya behen", "either"],
 };
 
-/** Inside a longer phrase, "bade bhai" reads better than "bhaiya". */
-const IN_PHRASE: Record<string, Entry> = {
+const inPhrase: Words = {
   "B+": ["बड़े भाई", "bade bhai"],
   "Z+": ["बड़ी बहन", "badi behen"],
 };
 
-/** Words whose form changes before ka, ke or ki. */
-const OBLIQUE: Record<string, [string, string]> = {
+const oblique: Record<string, [string, string]> = {
   "बेटा": ["बेटे", "bete"], "पोता": ["पोते", "pote"], "परपोता": ["परपोते", "parpote"],
   "भतीजा": ["भतीजे", "bhatije"], "भांजा": ["भांजे", "bhanje"], "साला": ["साले", "saale"],
   "छोटा भाई": ["छोटे भाई", "chhote bhai"], "चचेरा भाई": ["चचेरे भाई", "chachere bhai"],
@@ -69,38 +63,9 @@ const OBLIQUE: Record<string, [string, string]> = {
   "मौसेरा भाई": ["मौसेरे भाई", "mausere bhai"],
 };
 
-const lookUp = (table: Record<string, Entry>, codes: Code[]): Entry | undefined =>
-  table[codes.join("")] ?? table[withoutAge(codes).join("")];
-
-/** The noun decides ka, ke or ki. Before another "ka" or "ki" a man's word is always "ke". */
-function ofLink(noun: Code[], isLast: boolean): [string, string] {
-  const last = noun.at(-1)!;
-  if ("MZDW".includes(last[0]!)) return ["की", "ki"];
-  // Elders and husbands take the respectful "ke"; younger men take "ka".
-  return isLast && (last === "S" || last === "B-") ? ["का", "ka"] : ["के", "ke"];
-}
-
-/** Splits a route into the longest pieces that have a word of their own. */
-function pieces(codes: Code[]): Code[][] {
-  for (let cut = codes.length; cut > 0; cut--) {
-    const start = codes.slice(0, cut);
-    if (lookUp(WORDS, start)) return cut === codes.length ? [start] : [start, ...pieces(codes.slice(cut))];
-  }
-  throw new Error(`No Hindi word for ${codes.join(" ")}`);
-}
-
-/** Every relation gets a name: one word where Hindi has one, otherwise a phrase such as "dada ke bade bhai". */
-export function hindi(codes: Code[]): Named {
-  const parts = pieces(codes);
-  const said: Named = { native: "", latin: "", certain: true };
-  parts.forEach((part, i) => {
-    const isLast = i === parts.length - 1;
-    const entry = (i > 0 && lookUp(IN_PHRASE, part)) || lookUp(WORDS, part)!;
-    const [native, latin] = isLast ? entry : (OBLIQUE[entry[0]] ?? entry);
-    const link = i > 0 ? ofLink(part, isLast).map((l) => ` ${l} `) : ["", ""];
-    said.native += link[0] + native;
-    said.latin += link[1] + latin;
-    if (entry[2]) said.certain = false;
-  });
-  return said;
-}
+export const hindi = fromTable({
+  words,
+  inPhrase,
+  oblique,
+  of: (_, noun, isLast) => (isWoman(noun) ? [" की ", " ki "] : isLast && isYoungMan(noun) ? [" का ", " ka "] : [" के ", " ke "]),
+});

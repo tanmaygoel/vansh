@@ -7,8 +7,8 @@
   --edge: #dccbad;
   --madder: #9c3b25;
   --madder-dark: #7d2c1a;
-  --serif: "Tiro Devanagari Hindi", Georgia, serif;
-  --sans: "Mukta", system-ui, sans-serif;
+  --serif: "Tiro Devanagari Hindi", "Mukta Vaani", "Mukta Mahee", "Noto Sans Bengali", Georgia, serif;
+  --sans: "Mukta", "Mukta Vaani", "Mukta Mahee", "Noto Sans Bengali", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
