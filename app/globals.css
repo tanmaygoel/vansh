@@ -90,3 +90,4 @@ input, select {
 .dot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--line); }
 .dot.on { background: var(--madder); }
 .said { display: grid; gap: .5rem; max-height: 14rem; overflow-y: auto; }
+.buttons { display: flex; flex-wrap: wrap; gap: .75rem; }

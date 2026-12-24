@@ -42,6 +42,8 @@ class Conversation {
   private lastSound = 0;
   /** True once something was said since the last question. */
   private answered = false;
+  private muted = false;
+  private sound: AudioBufferSourceNode | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly cutter = new Segmenter((samples) => {
     this.queue.push({ id: crypto.randomUUID(), audio: toWav(samples), heard: false });
@@ -84,11 +86,17 @@ class Conversation {
     };
     this.context.createMediaStreamSource(this.stream).connect(mic);
     this.lock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
-    await this.ask();
+    if (!this.muted) await this.ask();
     this.timer = setInterval(() => {
       const quiet = !this.cutter.speaking && Date.now() - this.lastSound > THINKING_TIME;
-      if (this.answered && quiet && !this.sending && this.queue.length === 0) void this.ask();
+      if (!this.muted && this.answered && quiet && !this.sending && this.queue.length === 0) void this.ask();
     }, 300);
+  }
+
+  /** While muted, Vansh only listens, so a relative can ask the questions. */
+  mute(on: boolean): void {
+    this.muted = on;
+    if (on) this.sound?.stop();
   }
 
   /** Stops listening. Anything already said is still sent. */
@@ -149,7 +157,7 @@ class Conversation {
     this.answered = false;
     try {
       const q = await post<{ text: string | null; audio: string | null }>(`${this.api}/question`, { session: this.session });
-      if (this.stopped || !q.text) return;
+      if (this.stopped || this.muted || !q.text) return;
       this.on.question(q.text);
       // If they have started talking again, show the question but do not talk over them.
       if (q.audio && !this.cutter.speaking) await this.play(q.audio);
@@ -163,15 +171,17 @@ class Conversation {
   private async play(base64: string): Promise<void> {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const sound = await this.context.decodeAudioData(bytes.buffer);
-    if (this.stopped) return;
+    if (this.stopped || this.muted) return;
     const source = this.context.createBufferSource();
     source.buffer = sound;
     source.connect(this.context.destination);
     this.playing = true;
     this.cutter.reset();
+    this.sound = source;
     source.start();
     await Promise.race([new Promise((r) => (source.onended = r)), wait(sound.duration * 1000 + 1000)]);
     await wait(200);
+    this.sound = null;
     this.playing = false;
   }
 }
@@ -192,6 +202,7 @@ export function Talk({ token, teller, language, onTree }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [unsent, setUnsent] = useState({ count: 0, stuck: "" });
   const [error, setError] = useState("");
+  const [muted, setMuted] = useState(false);
   const talk = useRef<Conversation | null>(null);
 
   useEffect(() => () => talk.current?.stop(), []);
@@ -214,6 +225,7 @@ export function Talk({ token, teller, language, onTree }: Props) {
       speaking: setSpeaking,
     });
     talk.current = conversation;
+    conversation.mute(muted);
     try {
       await conversation.start(teller.id, language);
       setState("listening");
@@ -227,6 +239,12 @@ export function Talk({ token, teller, language, onTree }: Props) {
   function stop() {
     talk.current?.stop();
     setState("idle");
+    setQuestion("");
+  }
+
+  function toggleMute() {
+    talk.current?.mute(!muted);
+    setMuted(!muted);
     setQuestion("");
   }
 
@@ -248,15 +266,20 @@ export function Talk({ token, teller, language, onTree }: Props) {
       ) : (
         <>
           <p className="question" lang={language} aria-live="polite">
-            {question || (state === "starting" ? "…" : "")}
+            {muted ? "You ask, Vansh listens." : question || (state === "starting" ? "…" : "")}
           </p>
           <p className="state">
             <span className={speaking ? "dot on" : "dot"} />
-            {state === "starting" ? "Getting the first question ready" : speaking ? "Listening" : "Go ahead, take your time"}
+            {state === "starting" ? "Getting ready" : speaking ? "Listening" : "Go ahead, take your time"}
           </p>
-          <button className="button plain" onClick={stop}>
-            Stop
-          </button>
+          <div className="buttons">
+            <button className="button plain" onClick={toggleMute}>
+              {muted ? "Let Vansh ask" : "Mute questions"}
+            </button>
+            <button className="button plain" onClick={stop}>
+              Stop
+            </button>
+          </div>
         </>
       )}
       {error && (
