@@ -1,10 +1,10 @@
 import "server-only";
 import type { Language } from "@/lib/languages";
-import { translate } from "@/lib/sarvam/translate";
+import { translateStory } from "@/lib/sarvam/translate";
 import { store } from "@/lib/store";
 import { forTranslation } from "./moments";
 
-/** A story in the reader's language. Translated once by Mayura, then kept. */
+/** A story in the reader's language. Translated once, then kept. */
 export async function readStory(familyId: string, storyId: string, language: Language): Promise<string | null> {
   const db = store();
   const story = await db.story(familyId, storyId);
@@ -13,7 +13,7 @@ export async function readStory(familyId: string, storyId: string, language: Lan
   const kept = story.translations[language];
   if (kept) return kept;
   const { people } = await db.tree(familyId);
-  const text = await translate(forTranslation(story.text, people, language), story.language as Language, language);
+  const text = await translateStory(forTranslation(story.text, people, language), story.language as Language, language);
   await db.saveTranslation(familyId, storyId, language, text);
   return text;
 }

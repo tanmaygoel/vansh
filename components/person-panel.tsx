@@ -204,7 +204,7 @@ function StoryCard({ moment, teller, source, player, readIn }: { moment: Moment;
           </PlayButton>
         )}
       </div>
-      {!isOriginal && <p className="soft fine">Translated by Sarvam Mayura. Read aloud by a computer voice.</p>}
+      {!isOriginal && <p className="soft fine">Translated by Sarvam 105B. Read aloud by a computer voice.</p>}
     </article>
   );
 }

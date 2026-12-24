@@ -125,7 +125,7 @@ export function momentsFor(personId: string, tree: Tree, stories: Story[], clips
   return [...told, ...said];
 }
 
-/** Kin words that English has no word for. Mayura turned "chacha Ramesh" into "the in-laws, Ramesh". */
+/** Kin words that English has no word for. A translator turned "chacha Ramesh" into "the in-laws, Ramesh". */
 const KEPT: Record<string, string> = {
   दादा: "Dada", दादी: "Dadi", नाना: "Nana", नानी: "Nani", ताऊ: "Tau", ताई: "Tai", चाचा: "Chacha", चाची: "Chachi", बुआ: "Bua", फूफा: "Phupha",
   मामा: "Mama", मामी: "Mami", मौसी: "Mausi", मौसा: "Mausa", भाभी: "Bhabhi", जीजा: "Jija", जेठ: "Jeth", जेठानी: "Jethani", देवर: "Devar", देवरानी: "Devrani", ननद: "Nanad",

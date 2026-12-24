@@ -26,7 +26,7 @@ Coming before 30 December: links that relatives can answer, and a printed book.
 | Finding people, relations and stories, and writing the next question | Sarvam 105B | `lib/family/understand.ts`, `lib/family/interview.ts` |
 | Judging if a new name is someone already on the tree, with a probability | Sarvam Prism | `lib/sarvam/prism.ts`, `lib/family/match.ts` |
 | Speaking the question, and reading stories aloud | Bulbul v4 Flash | `lib/sarvam/text-to-speech.ts` |
-| Translating stories, with names kept as the family writes them | Mayura | `lib/sarvam/translate.ts` |
+| Translating stories, with names and kin words kept as the family says them | Sarvam 105B | `lib/sarvam/translate.ts` |
 
 The live site runs that round trip once at each build and shows the result at `/api/health`.
 

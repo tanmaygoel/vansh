@@ -1,6 +1,6 @@
 /**
  * Makes the voices of the invented demo family while the site is built, so that a visit costs nothing.
- * Bulbul speaks each story, Saaras times its words and Mayura writes it in English.
+ * Bulbul speaks each story, Saaras times its words and 105B writes it in English.
  * What was made is kept in Blob storage and used again until its text or voice changes.
  */
 import { createHash } from "node:crypto";
@@ -12,7 +12,7 @@ import type { DemoVoices } from "@/lib/demo-voices";
 import type { Word } from "@/lib/family/types";
 import { speak } from "@/lib/sarvam/text-to-speech";
 import { transcribe } from "@/lib/sarvam/speech-to-text";
-import { translate } from "@/lib/sarvam/translate";
+import { translateStory } from "@/lib/sarvam/translate";
 import { blobFiles } from "@/lib/store/blob-files";
 
 const VOICES: Record<string, string> = { Mohan: "ratan_hi_documentary", Pushpa: "roopa_hi_narration" };
@@ -56,7 +56,7 @@ await Promise.all(
         ),
       );
       const source = forTranslation(text, people, "en-IN");
-      const english = parse<string>(await once(`${id}-en.json`, [source, "en-IN"], async () => json(await translate(source, "hi-IN", "en-IN"))));
+      const english = parse<string>(await once(`${id}-en.json`, [source, "en-IN", "105b"], async () => json(await translateStory(source, "hi-IN", "en-IN"))));
       const read = await once(`${id}-en.mp3`, [english, READER], async () => buffer(await speak(english, "en-IN", READER)));
       writeFileSync(`public/demo/${id}.mp3`, new Uint8Array(sound));
       writeFileSync(`public/demo/${id}-en.mp3`, new Uint8Array(read));

@@ -3,7 +3,6 @@ import { DEMO_CLIPS, demoFamily } from "@/lib/demo";
 import { align } from "@/lib/audio/align";
 import { findQuote, forTranslation, momentsFor, nameWords, withNamesIn, type ClipText } from "@/lib/family/moments";
 import type { Story } from "@/lib/family/types";
-import { pieces } from "@/lib/sarvam/translate";
 import { person } from "./helpers";
 
 const timed = (text: string) => text.split(" ").map((w, i) => ({ w, start: i, end: i + 0.8 }));
@@ -44,11 +43,6 @@ it("finds a quote across punctuation", () => {
 
 it("writes names in the reader's letters before translating", () => {
   expect(withNamesIn("रमेश और कमला, रमेशचंद्र नहीं", [ramesh, kamla], "latin")).toBe("Ramesh और Kamla, रमेशचंद्र नहीं");
-});
-
-it("cuts long text at sentences", () => {
-  expect(pieces("एक। दो। तीन।", 8)).toEqual(["एक। दो।", "तीन।"]);
-  expect(pieces("a".repeat(25), 10)).toHaveLength(3);
 });
 
 describe("the demo family", () => {
