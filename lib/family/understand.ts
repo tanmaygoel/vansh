@@ -79,7 +79,7 @@ export async function understand(heard: Heard): Promise<CheckedChanges> {
   ];
 
   const read = async (): Promise<CheckedChanges & { reply: string }> => {
-    const reply = await chat(messages, { maxTokens: 6000 });
+    const reply = await chat(messages, { maxTokens: 4000 });
     try {
       const checked = checkChanges(parseReply(reply), {
         transcript: heard.transcript,

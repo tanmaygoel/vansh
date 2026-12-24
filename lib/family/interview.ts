@@ -49,7 +49,7 @@ export async function nextQuestion(s: InterviewState): Promise<{ text: string; a
         { role: "system", content: SYSTEM },
         { role: "user", content: prompt.filter(Boolean).join("\n\n") },
       ],
-      { maxTokens: 1500, temperature: 0.6 },
+      { maxTokens: 200, temperature: 0.6 },
     );
     const text = reply.trim().replace(/^["“']|["”']$/g, "").trim();
     if (isUsable(text, s.asked)) return { text, about: null };

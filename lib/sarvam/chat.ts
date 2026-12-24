@@ -15,7 +15,8 @@ export async function chat(messages: Message[], options: { maxTokens: number; te
   const res = await sarvam<Response>("/v2/chat/completions", {
     model: "sarvam-105b",
     messages,
-    reasoning_effort: "low",
+    // Thinking is on by default. It used the whole token limit on one sentence and took 14 seconds.
+    reasoning_effort: "none",
     temperature: options.temperature ?? 0.2,
     max_tokens: options.maxTokens,
   });
