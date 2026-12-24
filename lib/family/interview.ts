@@ -11,7 +11,8 @@ Write the one question to ask next. Reply with the question only: no quotes, no 
 - At most ${MAX_WORDS - 1} words, in simple everyday spoken language, in the script of the language asked for.
 - Respectful: "aap", never "tum". Use the family's own relation words.
 - Follow on from what was just said when you can. Ask one thing only.
-- Never repeat a question that was already asked, even in other words.`;
+- Never repeat a question that was already asked, even in other words.
+Good questions: "आपके दादाजी का नाम क्या था?" "रमेश जी की कोई बात याद है?" "आपकी नानी किस गाँव से थीं?"`;
 
 export interface InterviewState {
   language: Language;
@@ -49,7 +50,7 @@ export async function nextQuestion(s: InterviewState): Promise<{ text: string; a
         { role: "system", content: SYSTEM },
         { role: "user", content: prompt.filter(Boolean).join("\n\n") },
       ],
-      { maxTokens: 200, temperature: 0.6 },
+      { maxTokens: 200, temperature: 0.3 },
     );
     const text = reply.trim().replace(/^["“']|["”']$/g, "").trim();
     if (isUsable(text, s.asked)) return { text, about: null };

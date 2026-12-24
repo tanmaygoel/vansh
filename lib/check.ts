@@ -4,8 +4,9 @@ import { DEMO_ROOT, demoTree } from "./demo";
 import { applyChanges } from "./family/apply";
 import { findGaps } from "./family/gaps";
 import { nextQuestion } from "./family/interview";
-import { displayName } from "./family/types";
+import { displayName, type Tree } from "./family/types";
 import { understand } from "./family/understand";
+import { RELATION_STEPS, type RelationWord, type Step as RelationStep } from "./family/words";
 import { transcribe } from "./sarvam/speech-to-text";
 import { speak } from "./sarvam/text-to-speech";
 import { store } from "./store";
@@ -13,11 +14,51 @@ import { blobFiles } from "./store/blob-files";
 
 const SENTENCE = "मेरे पिताजी का नाम कैलाश था। उनके बड़े भाई रमेश जयपुर में कपड़े की दुकान चलाते थे, और उनकी पत्नी का नाम कमला था।";
 
+/** Made-up sentences, the relations each one must give, and nothing else about the speaker's family. */
+const EXPECTED: [said: string, relations: string[]][] = [
+  ["मेरे पिताजी का नाम कैलाश था। उनके बड़े भाई रमेश जयपुर में रहते थे।", ["Mohan pita Kailash", "Mohan tau Ramesh"]],
+  ["हम तीन भाई हैं। सबसे बड़े सुरेश, फिर मैं, और छोटा भाई दिनेश।", ["Mohan bada_bhai Suresh", "Mohan chhota_bhai Dinesh"]],
+  ["मेरी माँ पुष्पा थीं और मामाजी का नाम विनोद है।", ["Mohan maa Pushpa", "Mohan mama Vinod"]],
+  ["मेरी wife का नाम सुधा है, हमारी एक बेटी है तारा।", ["Mohan patni Sudha", "Mohan beti Tara"]],
+  ["दादाजी हरिनारायण गाँव में वैद्य थे, दादी शांति बहुत अच्छा गाती थीं।", ["Mohan dada Harinarayan", "Mohan dadi Shanti"]],
+  ["बुआ किरण की शादी आगरा में हुई, फूफाजी महेश रेलवे में थे।", ["Mohan bua Kiran", "Mohan phupha Mahesh"]],
+  ["My younger sister Neela lives in Pune, her husband is Arjun.", ["Mohan chhoti_behen Neela", "Mohan behnoi Arjun"]],
+  ["उस ज़माने में बारिश बहुत होती थी, और सब लोग छत पर सोते थे।", []],
+];
+
 export interface Step {
   step: string;
   ok: boolean;
   seconds: number;
   result: string;
+}
+
+/** True when walking the relation's steps from the first person reaches the last. */
+function holds(tree: Tree, relation: string): boolean {
+  const [from, word, to] = relation.split(" ") as [string, RelationWord, string];
+  const called = (name: string) => tree.people.filter((p) => displayName(p) === name).map((p) => p.id);
+  const parents = (id: string) => tree.links.filter((l) => l.type === "parent_of" && l.to_person === id).map((l) => l.from_person);
+  const gender = (id: string) => tree.people.find((p) => p.id === id)?.gender;
+  let at = called(from);
+  for (const step of RELATION_STEPS[word] as RelationStep[]) {
+    at = at.flatMap((id) => {
+      const near = tree.people.map((p) => p.id).filter((other) => {
+        if (other === id) return false;
+        if (step.to === "father" || step.to === "mother") return parents(id).includes(other);
+        if (step.to === "child") return parents(other).includes(id);
+        if (step.to === "sibling") return parents(other).some((p) => parents(id).includes(p));
+        return tree.links.some((l) => l.type === "spouse_of" && [l.from_person, l.to_person].includes(id) && [l.from_person, l.to_person].includes(other));
+      });
+      const wanted = step.to === "father" ? "m" : step.to === "mother" ? "f" : "gender" in step ? step.gender : undefined;
+      const order = step.to === "sibling" ? step.order : undefined;
+      return near.filter(
+        (other) =>
+          (!wanted || gender(other) === wanted) &&
+          (!order || tree.orders.some((o) => (order === "older" ? o.older === other && o.younger === id : o.older === id && o.younger === other))),
+      );
+    });
+  }
+  return called(to).some((id) => at.includes(id));
 }
 
 /**
@@ -39,6 +80,9 @@ export async function checkEverything(): Promise<Step[]> {
     }
   }
 
+  const me = demoTree().people.find((p) => p.id === DEMO_ROOT)!;
+  const tree = { people: [me], links: [], orders: [] };
+
   if (process.env.DATABASE_URL) {
     await run("Database", async () => [await store().familyByToken("check"), "Answered"]);
     await run("Recording storage", async () => {
@@ -49,8 +93,22 @@ export async function checkEverything(): Promise<Step[]> {
     });
   }
 
-  const me = demoTree().people.find((p) => p.id === DEMO_ROOT)!;
-  const tree = { people: [me], links: [], orders: [] };
+  await run("Sarvam 105B places people correctly", async () => {
+    const results = await Promise.all(
+      EXPECTED.map(async ([said, relations]) => {
+        const words = said.split(" ").map((w) => ({ w, start: null, end: null }));
+        const checked = await understand({ tree, tellerId: me.id, transcript: said, words, recent: [], lastQuestion: null });
+        const made = applyChanges(tree, checked.changes, checked.unsure, { clipId: "check", language: "hi-IN", words, newId: randomUUID });
+        const wrong = relations.filter((r) => !holds(made.tree, r));
+        const named = made.tree.people.filter((p) => !p.is_placeholder).length - 1;
+        if (named !== relations.length) wrong.push(`${named} people named`);
+        return wrong.length ? `${said} → ${wrong.join(", ")} [${[...checked.problems, ...made.problems].join(" ")}]` : null;
+      }),
+    );
+    const failed = results.filter((r) => r !== null);
+    if (failed.length) throw new Error(`${EXPECTED.length - failed.length} of ${EXPECTED.length} right. ${failed.join(" || ")}`);
+    return [null, `${EXPECTED.length} of ${EXPECTED.length} sentences right`];
+  });
 
   const audio = await run("Bulbul v4 Flash speaks", async () => {
     const mp3 = await speak(SENTENCE, "hi-IN");

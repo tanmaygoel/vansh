@@ -50,4 +50,4 @@ export const parentsOf = (tree: Tree, id: string) =>
   tree.links.filter((l) => l.type === "parent_of" && l.to_person === id).map((l) => l.from_person);
 
 export const check = (changes: unknown[], transcript: string, known = ["e1"], recent: string[] = []) =>
-  checkChanges({ changes }, { transcript, recent, wordCount: transcript.split(/\s+/).length, known: new Set(known) });
+  checkChanges({ changes }, { transcript, recent, wordCount: transcript.split(/\s+/).length, known: new Set(known), teller: "e1" });

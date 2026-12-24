@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { relationProblem } from "./heard-words";
 import { quotedIn } from "./names";
 import { RELATION_WORDS } from "./words";
 
@@ -71,6 +72,7 @@ export interface CheckContext {
   wordCount: number;
   /** Ids of people already on the tree, as shown to the model. */
   known: Set<string>;
+  teller: string;
 }
 
 /** Finds the JSON object in a reply that may have a code fence or stray words around it. */
@@ -131,6 +133,13 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
     if (change.op === "add_person" && ![ctx.transcript, ...ctx.recent].some((t) => quotedIn(change.name, t))) {
       problems.push(`${at}: name "${change.name}" was not said. Copy it exactly as the transcript spells it.`);
       return;
+    }
+    if (change.op === "add_relation") {
+      const wrong = relationProblem(change, ctx.teller);
+      if (wrong) {
+        problems.push(`${at}: ${wrong}`);
+        return;
+      }
     }
     wellFormed.push({ change, at });
   });

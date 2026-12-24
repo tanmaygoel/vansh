@@ -55,7 +55,28 @@ describe("checkChanges", () => {
   });
 
   it("reports a reply with no change list", () => {
-    expect(checkChanges({}, { transcript: said, recent: [], wordCount: 8, known: new Set() }).problems).toHaveLength(1);
+    expect(checkChanges({}, { transcript: said, recent: [], wordCount: 8, known: new Set(), teller: "e1" }).problems).toHaveLength(1);
+  });
+});
+
+describe("relation words against what was said", () => {
+  const text = "मेरे पिताजी का नाम कैलाश था। उनके बड़े भाई रमेश थे";
+  const relation = (of: string, word: string, person: string, evidence: string) =>
+    check([{ op: "add_relation", of, word, person, evidence }], text, ["e1", "e2", "e3"]).changes.length === 1;
+
+  it("rejects a father recorded as a son", () => {
+    expect(relation("e1", "beta", "e2", "मेरे पिताजी")).toBe(false);
+    expect(relation("e1", "pita", "e2", "मेरे पिताजी")).toBe(true);
+  });
+  it("rejects a relation the wrong way round", () => {
+    expect(relation("e2", "pita", "e1", "मेरे पिताजी")).toBe(false);
+  });
+  it("accepts a brother of the father as bada_bhai or as tau", () => {
+    expect(relation("e2", "bada_bhai", "e3", "उनके बड़े भाई रमेश")).toBe(true);
+    expect(relation("e1", "tau", "e3", "उनके बड़े भाई रमेश")).toBe(true);
+  });
+  it("does not judge words it does not know", () => {
+    expect(relation("e1", "tau", "e3", "रमेश थे")).toBe(true);
   });
 });
 
