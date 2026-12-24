@@ -75,13 +75,13 @@ export function postgresStore(query: Query, files: Files): Store {
         [c.id, c.family_id, c.session_id, c.storage_path, c.transcript, JSON.stringify(c.words), c.language],
       );
     },
-    async commit(clip, { save, remove, questions, problems }) {
+    async commit(clip, { save, remove, merge, questions, problems }) {
       const row = await one<{ saved: boolean }>(
         "select commit_plan($1, $2, $3, $4::jsonb) as saved",
         clip.family_id,
         clip.session_id,
         clip.id,
-        JSON.stringify({ save, remove, questions, problems }),
+        JSON.stringify({ save, remove, merge, questions, problems }),
       );
       return row!.saved;
     },

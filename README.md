@@ -22,6 +22,7 @@ Coming before 30 December: stories in the teller's own voice, links that relativ
 |---|---|---|
 | Speech to text, helped by family names already on the tree, with word times | Saaras v4 | `lib/sarvam/speech-to-text.ts` |
 | Finding people, relations and stories, and writing the next question | Sarvam 105B | `lib/family/understand.ts`, `lib/family/interview.ts` |
+| Judging if a new name is someone already on the tree, with a probability | Sarvam Prism | `lib/sarvam/prism.ts`, `lib/family/match.ts` |
 | Speaking the question | Bulbul v4 Flash | `lib/sarvam/text-to-speech.ts` |
 
 The live site runs that round trip once at each build and shows the result at `/api/health`.

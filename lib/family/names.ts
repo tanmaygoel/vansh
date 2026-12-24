@@ -29,6 +29,19 @@ export function sharesName(a: Pick<Person, "names" | "nicknames">, b: Pick<Perso
   return [...nameKeys(a)].some((k) => keys.has(k));
 }
 
+const latinOf = (p: Pick<Person, "names" | "nicknames">) => [p.names.latin, ...p.nicknames].flatMap((n) => (n ? [nameKey(n)] : [])).filter((n) => /^[a-z ]+$/.test(n));
+
+/** Names close enough to be worth checking: "Rammu" and "Ramesh", "Kiran" and "Kirun". */
+export function looksLike(a: Pick<Person, "names" | "nicknames">, b: Pick<Person, "names" | "nicknames">): boolean {
+  const oneApart = (x: string, y: string): boolean => {
+    if (Math.abs(x.length - y.length) > 1 || Math.min(x.length, y.length) < 4) return false;
+    let i = 0;
+    while (i < x.length && x[i] === y[i]) i++;
+    return [x.slice(i + 1) === y.slice(i + 1), x.slice(i + 1) === y.slice(i), x.slice(i) === y.slice(i + 1)].some(Boolean);
+  };
+  return latinOf(a).some((x) => latinOf(b).some((y) => (x.length > 2 && y.length > 2 && x.slice(0, 3) === y.slice(0, 3)) || oneApart(x, y)));
+}
+
 /** True when the quoted words really occur in the text, on word boundaries. */
 export function quotedIn(quote: string, text: string): boolean {
   const q = normalise(quote);

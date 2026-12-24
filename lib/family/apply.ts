@@ -1,5 +1,6 @@
 import type { Change, Unsure } from "./changes";
-import { fixLatin, sharesName } from "./names";
+import type { Matches } from "./match";
+import { fixLatin, nameKey, nameKeys, sharesName } from "./names";
 import { nativeName, type Gender, type Link, type Person, type SiblingOrder, type Story, type Tree, type Word } from "./types";
 import { RELATION_STEPS, type Step } from "./words";
 
@@ -13,6 +14,8 @@ export interface Plan {
   /** Rows to write, and unnamed placeholders that turned out to be a named person. */
   save: { people: Person[]; links: Link[]; orders: SiblingOrder[]; stories: Story[] };
   remove: { people: string[]; links: string[]; orders: string[] };
+  /** Two entries that turned out to be one person, in order. */
+  merge: { gone: string; kept: string }[];
   questions: Question[];
   problems: string[];
 }
@@ -22,6 +25,8 @@ export interface ApplyContext {
   language: string;
   words: Word[];
   newId: () => string;
+  /** Which new names are someone already here. Without it, only equal names match. */
+  matches?: Matches;
 }
 
 /** Thrown when the words said do not settle one answer. The change is undone and the question is asked. */
@@ -34,7 +39,16 @@ class Ask extends Error {
 /** Thrown when a change cannot be true, such as a person being their own ancestor. */
 class Impossible extends Error {}
 
+const samePerson = (a: Person, b: Person): Question => ({
+  text: `${nativeName(a)} और ${nativeName(b)}, क्या ये एक ही व्यक्ति हैं?`,
+  about: b.id,
+});
+
 class Draft {
+  merge: Plan["merge"] = [];
+  /** Things to check with the speaker about changes that were kept. */
+  doubts: Question[] = [];
+
   constructor(
     readonly tree: Tree,
     private readonly ctx: ApplyContext,
@@ -42,7 +56,10 @@ class Draft {
   ) {}
 
   fork(evidence: string): Draft {
-    return new Draft(structuredClone(this.tree), this.ctx, evidence);
+    const copy = new Draft(structuredClone(this.tree), this.ctx, evidence);
+    copy.merge = [...this.merge];
+    copy.doubts = [...this.doubts];
+    return copy;
   }
 
   get(id: string): Person {
@@ -121,14 +138,20 @@ class Draft {
     p.gender = gender;
   }
 
-  /** Two names for one place on the tree. Fold an unnamed placeholder in; otherwise ask. */
-  sameSlot(a: string, b: string): string {
+  /** Adds other names someone goes by. */
+  alsoCalled(id: string, names: string[]): void {
+    const p = this.get(id);
+    for (const n of names) if (!nameKeys(p).has(nameKey(n))) p.nicknames.push(n);
+  }
+
+  /** Two entries for one place on the tree. Fold an unnamed one in; otherwise ask, unless the speaker has said so. */
+  sameSlot(a: string, b: string, saidSo = false): string {
     if (a === b) return a;
     const [pa, pb] = [this.get(a), this.get(b)];
-    if (!pa.is_placeholder && !pb.is_placeholder) {
-      throw new Ask({ text: `${nativeName(pa)} और ${nativeName(pb)}, क्या ये एक ही व्यक्ति हैं?`, about: b });
-    }
-    const [gone, kept] = pa.is_placeholder ? [pa, pb] : [pb, pa];
+    if (!saidSo && !pa.is_placeholder && !pb.is_placeholder) throw new Ask(samePerson(pa, pb));
+    // A named person stays before an unnamed one, and the one known longer before a newcomer.
+    const isNewer = this.tree.people.indexOf(pa) > this.tree.people.indexOf(pb);
+    const [gone, kept] = pa.is_placeholder || (!pb.is_placeholder && isNewer) ? [pa, pb] : [pb, pa];
     if (gone.gender) this.setGender(kept.id, gone.gender);
     if (this.isAncestor(gone.id, kept.id) || this.isAncestor(kept.id, gone.id)) {
       throw new Impossible("A person cannot be their own ancestor.");
@@ -137,12 +160,22 @@ class Draft {
     for (const l of this.tree.links) [l.from_person, l.to_person] = [swap(l.from_person), swap(l.to_person)];
     for (const o of this.tree.orders) [o.older, o.younger] = [swap(o.older), swap(o.younger)];
     this.tree.people = this.tree.people.filter((p) => p.id !== gone.id);
+    this.merge.push({ gone: gone.id, kept: kept.id });
+    if (!gone.is_placeholder) {
+      this.alsoCalled(kept.id, [gone.names.native, gone.names.latin, ...gone.nicknames].filter((n): n is string => !!n));
+      kept.living ??= gone.living;
+      kept.place ??= gone.place;
+      kept.birth_year ??= gone.birth_year;
+      kept.death_year ??= gone.death_year;
+    }
     this.dropRepeats();
     // Folding can leave the kept person with two fathers or two mothers.
     for (const g of ["m", "f"] as const) {
       const [first, second] = this.parents(kept.id).filter((p) => p.gender === g);
       if (first && second) this.sameSlot(first.id, second.id);
     }
+    const [one, two] = this.spouses(kept.id);
+    if (one && two && (one.is_placeholder || two.is_placeholder)) this.sameSlot(one.id, two.id);
     return kept.id;
   }
 
@@ -252,8 +285,26 @@ class Draft {
     }
   }
 
-  /** The person one step away on the route to someone else, or a new placeholder if nobody is there. */
-  through(from: string, step: Step, onTheWayTo: string): string {
+  /** A brother or son has just been named. An unnamed one already on the tree might be the same person. */
+  doubtUnnamed(from: string, step: Step, target: string): void {
+    if (step.to !== "sibling" && step.to !== "child") return;
+    const named = this.get(target);
+    for (const p of step.to === "child" ? this.children(from) : this.siblings(from)) {
+      if (!p.is_placeholder || (named.gender && p.gender && named.gender !== p.gender)) continue;
+      if (step.to === "sibling" && this.compareAge(p.id, from) * this.compareAge(target, from) === -1) continue;
+      const child = this.children(p.id).find((c) => !c.is_placeholder);
+      const spouse = this.spouses(p.id).find((s) => !s.is_placeholder);
+      if (!child && !spouse) continue;
+      const role = child ? (p.gender === "f" ? "की माँ" : "के पिता") : p.gender === "f" ? "की पत्नी" : "के पति";
+      this.doubts.push({ text: `क्या ${nativeName((child ?? spouse)!)} ${role} ${nativeName(named)} हैं?`, about: target });
+    }
+  }
+
+  /**
+   * The person one step away on the route to someone else, or a new placeholder if nobody is there.
+   * `last` is the step that ends the route.
+   */
+  through(from: string, step: Step, onTheWayTo: string, last: Step): string {
     const gender = step.to === "father" ? "m" : step.to === "mother" ? "f" : "gender" in step ? step.gender : undefined;
     let near: Person[];
     if (step.to === "father" || step.to === "mother") near = this.parents(from);
@@ -273,7 +324,22 @@ class Draft {
       const who = nativeName(this.get(onTheWayTo));
       throw new Ask({ text: `${who} किनके परिवार से हैं${names ? `, ${names}` : ""}?`, about: onTheWayTo });
     }
-    if (near[0]) return near[0].id;
+    const only = near[0];
+    if (only) {
+      // One known chacha does not make every cousin his child, unless both were named in the same breath.
+      const isGuess = last.to === "child" && (step.to === "sibling" || step.to === "child") && only.clip_id !== this.ctx.clipId;
+      const known = this.children(only.id);
+      if (isGuess && !known.some((c) => c.id === onTheWayTo)) {
+        const who = this.get(onTheWayTo);
+        const child = known.find((c) => !c.is_placeholder);
+        if (!only.is_placeholder) {
+          const role = (last.gender ?? who.gender) === "f" ? "की बेटी" : "के बेटे";
+          throw new Ask({ text: `क्या ${nativeName(who)} ${nativeName(only)} ${role} हैं?`, about: who.id });
+        }
+        if (child) throw new Ask({ text: `क्या ${nativeName(who)} और ${nativeName(child)} के माता-पिता एक ही हैं?`, about: who.id });
+      }
+      return only.id;
+    }
     const unnamed = this.add({ is_placeholder: true, gender: gender ?? null });
     this.place(from, step, unnamed.id);
     return unnamed.id;
@@ -287,7 +353,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
   const stories: Story[] = [];
   const questions: Question[] = [];
   const problems: string[] = [];
-  const idOf = (ref: string) => ids.get(ref) ?? ref;
+  const idOf = (ref: string) => draft.merge.reduce((id, m) => (id === m.gone ? m.kept : id), ids.get(ref) ?? ref);
 
   /** Runs one change on a copy, so a change that has to be asked about leaves nothing behind. */
   const attempt = (evidence: string, run: (d: Draft) => void) => {
@@ -324,10 +390,15 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     if (c.op !== "add_person") continue;
     attempt(c.evidence, (d) => {
       const names = { latin: fixLatin(c.name, c.name_latin), native: c.name.trim() };
-      const same = d.tree.people.filter(
-        (p) => !p.is_placeholder && sharesName(p, { names, nicknames: c.nicknames ?? [] }) && !(c.gender && p.gender && c.gender !== p.gender),
-      );
+      const matches = ctx.matches?.get(c.temp_id) ?? [];
+      const isSame = (p: Person) =>
+        !p.is_placeholder && sharesName(p, { names, nicknames: c.nicknames ?? [] }) && !(c.gender && p.gender && c.gender !== p.gender);
+      const same = d.tree.people.filter((p) => (ctx.matches ? matches.some((m) => m.person === p.id && m.same === "yes") : isSame(p)));
       const person = same.length === 1 ? same[0]! : d.add({ names });
+      if (same.length === 1) {
+        if (sharesName(person, { names, nicknames: [] })) person.names = { ...names, ...person.names };
+        else d.alsoCalled(person.id, [names.native, names.latin]);
+      } else for (const m of matches) if (m.same !== "no") d.doubts.push(samePerson(d.get(m.person), person));
       setFacts(d, person.id, c);
       ids.set(c.temp_id, person.id);
       if (c.gender) guessed.set(person.id, c.gender);
@@ -358,6 +429,9 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
         case "update_person":
           if (c.gender) d.setGender(idOf(c.person), c.gender);
           return setFacts(d, idOf(c.person), c);
+        case "same_person":
+          d.sameSlot(idOf(c.a), idOf(c.b), true);
+          return;
         case "set_order":
           return d.addOrder(idOf(c.older), idOf(c.younger));
         case "add_link":
@@ -366,10 +440,12 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
           return c.type === "parent_of" ? d.addParent(idOf(c.from), idOf(c.to)) : d.addSpouse(idOf(c.from), idOf(c.to));
         case "add_relation": {
           const steps: Step[] = RELATION_STEPS[c.word];
+          const last = steps.at(-1)!;
           const target = idOf(c.person);
           let at = idOf(c.of);
-          for (const step of steps.slice(0, -1)) at = d.through(at, step, target);
-          d.place(at, steps.at(-1)!, target);
+          for (const step of steps.slice(0, -1)) at = d.through(at, step, target, last);
+          d.place(at, last, target);
+          d.doubtUnnamed(at, last, target);
         }
       }
     });
@@ -377,7 +453,11 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
 
   for (const id of guessed.keys()) useGuess(draft, id);
 
-  for (const u of unsure) questions.push({ text: u.question, about: u.about ? (ids.get(u.about) ?? null) : null });
+  for (const u of unsure) questions.push({ text: u.question, about: u.about ? idOf(u.about) : null });
+
+  // A doubt may have been settled by a later change in the same breath.
+  questions.push(...draft.doubts.filter((q) => q.about && idOf(q.about) === q.about));
+  const once = [...new Map(questions.map((q) => [q.text, q])).values()];
 
   const present = new Set(draft.tree.people.map((p) => p.id));
   for (const s of stories) s.people = [...new Set(s.people.map(idOf))].filter((id) => present.has(id));
@@ -404,7 +484,8 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
       links: gone(before.links, tree.links),
       orders: gone(before.orders, tree.orders),
     },
-    questions: questions.map((q) => ({ ...q, about: q.about && present.has(q.about) ? q.about : null })),
+    merge: draft.merge,
+    questions: once.map((q) => ({ ...q, about: q.about && present.has(q.about) ? q.about : null })),
     problems,
   };
 }

@@ -2,10 +2,13 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { DEMO_ROOT, demoTree } from "./demo";
 import { applyChanges } from "./family/apply";
+import type { Change } from "./family/changes";
 import { findGaps } from "./family/gaps";
 import { nextQuestion } from "./family/interview";
 import { displayName, type Tree } from "./family/types";
+import { matchPeople, type Same } from "./family/match";
 import { understand } from "./family/understand";
+import { probabilities } from "./sarvam/prism";
 import { RELATION_STEPS, type RelationWord, type Step as RelationStep } from "./family/words";
 import { transcribe } from "./sarvam/speech-to-text";
 import { speak } from "./sarvam/text-to-speech";
@@ -26,6 +29,21 @@ const EXPECTED: [said: string, relations: string[]][] = [
   ["मेरे चचेरे भाई अनिल दिल्ली में वकील हैं।", ["Mohan chachera_bhai Anil"]],
   ["मेरे साले विवेक और साली रीना दोनों पुणे में रहते हैं।", ["Mohan saala Vivek", "Mohan saali Reena"]],
   ["उस ज़माने में बारिश बहुत होती थी, और सब लोग छत पर सोते थे।", []],
+];
+
+/** A tree with chacha Ramesh, bua Kiran and mama Vinod. Is this new person one of them? */
+const SAME: [word: RelationWord, native: string, latin: string, onTree: string, answer: Same[]][] = [
+  ["chacha", "रम्मू", "Rammu", "Ramesh", ["yes", "unsure"]],
+  ["chacha", "रमेश कुमार", "Ramesh Kumar", "Ramesh", ["yes"]],
+  ["bua", "किरन", "Kiran", "Kiran", ["yes"]],
+  ["chacha", "विजय", "Vijay", "Ramesh", ["no"]],
+  ["mama", "रमेश", "Ramesh", "Ramesh", ["no", "unsure"]],
+  ["mama", "अशोक", "Ashok", "Vinod", ["no"]],
+];
+
+const person = (temp_id: string, native: string, latin: string, word: RelationWord): Change[] => [
+  { op: "add_person", temp_id, name: native, name_latin: latin, evidence: native },
+  { op: "add_relation", person: temp_id, word, of: DEMO_ROOT, evidence: native },
 ];
 
 export interface Step {
@@ -110,6 +128,56 @@ export async function checkEverything(): Promise<Step[]> {
     const failed = results.filter((r) => r !== null);
     if (failed.length) throw new Error(`${EXPECTED.length - failed.length} of ${EXPECTED.length} right. ${failed.join(" || ")}`);
     return [null, `${EXPECTED.length} of ${EXPECTED.length} sentences right`];
+  });
+
+  const build = (before: Tree, changes: Change[]) =>
+    applyChanges(before, changes, [], { clipId: "check", language: "hi-IN", words: [], newId: randomUUID }).tree;
+  const known = build(tree, [
+    ...person("p1", "रमेश", "Ramesh", "chacha"),
+    ...person("p2", "किरण", "Kiran", "bua"),
+    ...person("p3", "विनोद", "Vinod", "mama"),
+  ]);
+
+  await run("Sarvam Prism knows who is who", async () => {
+    const results = await Promise.all(
+      SAME.map(async ([word, native, latin, onTree, right]) => {
+        let odds = "";
+        const matches = await matchPeople(known, person("n1", native, latin, word), me.id, `${word} ${native}`, async (state, questions) => {
+          const scores = await probabilities(state, questions);
+          odds = scores.map((s) => s.toFixed(2)).join("/");
+          return scores;
+        });
+        const who = known.people.find((p) => displayName(p) === onTree)!.id;
+        const same = matches.get("n1")?.find((m) => m.person === who)?.same ?? "no";
+        return { ok: right.includes(same), text: `${word} ${latin} is ${onTree}: ${same} ${odds}` };
+      }),
+    );
+    const text = results.map((r) => `${r.ok ? "" : "WRONG "}${r.text}`).join("; ");
+    if (results.some((r) => !r.ok)) throw new Error(text);
+    return [null, text];
+  });
+
+  await run("Sarvam 105B understands a yes and a no", async () => {
+    const two = build(known, person("p4", "रम्मू", "Rammu", "chacha"));
+    const cousin = build(build(tree, person("p5", "अनिल", "Anil", "chachera_bhai")), person("p6", "विजय", "Vijay", "chacha"));
+    const same = "रमेश और रम्मू, क्या ये एक ही व्यक्ति हैं?";
+    const answers: [before: Tree, asked: string, said: string, people: number][] = [
+      [two, same, "हाँ, एक ही हैं, घर में सब रम्मू कहते थे।", -1],
+      [two, same, "नहीं नहीं, दोनों अलग हैं।", 0],
+      [cousin, "क्या अनिल के पिता विजय हैं?", "हाँ जी, बिल्कुल।", -1],
+    ];
+    const wrong = await Promise.all(
+      answers.map(async ([before, asked, said, people]) => {
+        const words = said.split(" ").map((w) => ({ w, start: null, end: null }));
+        const checked = await understand({ tree: before, tellerId: me.id, transcript: said, words, recent: [], lastQuestion: asked });
+        const after = applyChanges(before, checked.changes, [], { clipId: "check", language: "hi-IN", words, newId: randomUUID });
+        const ok = after.tree.people.length - before.people.length === people;
+        return ok ? null : `${asked} ${said} [${[...checked.problems, ...after.problems, JSON.stringify(checked.changes)].join(" ")}]`;
+      }),
+    );
+    const failed = wrong.filter((w) => w !== null);
+    if (failed.length) throw new Error(failed.join(" || "));
+    return [null, `${answers.length} of ${answers.length} answers right`];
   });
 
   const audio = await run("Bulbul v4 Flash speaks", async () => {

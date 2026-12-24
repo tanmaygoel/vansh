@@ -43,6 +43,7 @@ const changeSchema = z.discriminatedUnion("op", [
     to: ref,
     evidence,
   }),
+  z.object({ op: z.literal("same_person"), a: ref, b: ref, evidence }),
   z.object({ op: z.literal("set_order"), older: ref, younger: ref, evidence }),
   z.object({
     op: z.literal("add_story"),
@@ -93,6 +94,8 @@ function refsOf(c: Change): string[] {
       return [c.person, c.of];
     case "add_link":
       return [c.from, c.to];
+    case "same_person":
+      return [c.a, c.b];
     case "set_order":
       return [c.older, c.younger];
     case "add_story":

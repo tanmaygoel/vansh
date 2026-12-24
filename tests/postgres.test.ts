@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import type { Change } from "@/lib/family/changes";
 import { applyChanges } from "@/lib/family/apply";
 import { memoryStore } from "@/lib/store/memory";
 import { postgresStore, type Files } from "@/lib/store/postgres";
@@ -11,7 +12,7 @@ import { add, named, person, relate } from "./helpers";
 /** Runs the real migration and the real queries on Postgres inside the test. */
 async function realPostgres(): Promise<Store> {
   const db = new PGlite();
-  await db.exec(readFileSync("db/001_family_archive.sql", "utf8"));
+  for (const file of readdirSync("db").sort()) await db.exec(readFileSync(`db/${file}`, "utf8"));
   const saved = new Map<string, ArrayBuffer>();
   const files: Files = {
     put: async (path, data) => void saved.set(path, data),
@@ -79,6 +80,31 @@ describe.each([
     expect(tree.people.toSorted(byId)).toEqual(second.plan.tree.people.toSorted(byId));
     expect(tree.links.toSorted(byId)).toEqual(second.plan.tree.links.toSorted(byId));
     expect(tree.orders).toMatchObject([{ older: named(tree, "Ramesh").id, younger: named(tree, "Harish").id }]);
+  });
+
+  it("moves stories, questions and the conversation when two people are one", async () => {
+    const { say, clip, family, session, me } = await begin();
+    const { c, plan } = await say("chacha", "Ramesh");
+    const ramesh = named(plan.tree, "Ramesh").id;
+    const { plan: next } = await say("chacha", "Rammu");
+    const rammu = named(next.tree, "Rammu").id;
+    const run = async (changes: Change[]) => {
+      const now = await clip();
+      const p = applyChanges(await db.tree(family.id), changes, [{ question: "Rammu?", about: rammu }], {
+        clipId: now.id, language: "hi-IN", words: now.words, newId: randomUUID,
+      });
+      return db.commit(now, p);
+    };
+    await run([{ op: "add_story", about: [ramesh, rammu], text: "A shop", evidence_start_word: 0, evidence_end_word: 0 }]);
+    await run([{ op: "same_person", a: rammu, b: ramesh, evidence: "हाँ" }]);
+    expect((await db.tree(family.id)).people.map((p) => p.id)).not.toContain(rammu);
+    expect(named(await db.tree(family.id), "Ramesh").nicknames).toEqual(["Rammu"]);
+    expect((await db.stories(family.id)).map((s) => s.people)).toEqual([[ramesh]]);
+    expect((await db.questions(session.id)).filter((q) => q.text === "Rammu?").map((q) => q.about)).toContain(ramesh);
+
+    // The person talking can be folded into an entry that was there first; their recordings must stay.
+    await run([{ op: "same_person", a: ramesh, b: me.id, evidence: "हाँ" }]);
+    expect(await db.clip(family.id, c.id)).not.toBeNull();
   });
 
   it("records a clip only once", async () => {

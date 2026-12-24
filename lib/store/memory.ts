@@ -57,6 +57,11 @@ export function memoryStore(): Store {
       if (!saved || saved.understood) return false;
       saved.understood = true;
       trees.set(clip.family_id, structuredClone(plan.tree));
+      for (const { gone, kept } of plan.merge) {
+        for (const s of stories.get(clip.family_id)!) s.people = [...new Set(s.people.map((id) => (id === gone ? kept : id)))];
+        for (const s of sessions.values()) if (s.teller_person === gone) s.teller_person = kept;
+        for (const q of [...questions.values()].flat()) if (q.about === gone) q.about = kept;
+      }
       stories.get(clip.family_id)!.push(...structuredClone(plan.save.stories));
       questions.get(clip.session_id)!.push(...plan.questions.map((q) => ({ ...q, id: randomUUID(), asked_at: null })));
       return true;
