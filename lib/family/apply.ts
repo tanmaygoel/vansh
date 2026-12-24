@@ -2,12 +2,17 @@ import type { Change, Unsure } from "./changes";
 import type { Matches } from "./match";
 import { fixLatin, nameKey, nameKeys, sharesName } from "./names";
 import { nativeName, type Gender, type Link, type Person, type SiblingOrder, type Story, type Tree, type Word } from "./types";
-import { RELATION_STEPS, type Step } from "./words";
+import { RELATION_STEPS, type RelationWord, type Step } from "./words";
 
 export interface Question {
   text: string;
   about: string | null;
+  /** What a plain yes to this question means. */
+  on_yes: Change | null;
 }
+
+const YES = { evidence: "हाँ" };
+const isTheir = (person: Person, word: RelationWord, of: Person): Change => ({ op: "add_relation", person: person.id, word, of: of.id, ...YES });
 
 export interface Plan {
   tree: Tree;
@@ -42,6 +47,7 @@ class Impossible extends Error {}
 const samePerson = (a: Person, b: Person): Question => ({
   text: `${nativeName(a)} और ${nativeName(b)}, क्या ये एक ही व्यक्ति हैं?`,
   about: b.id,
+  on_yes: { op: "same_person", a: a.id, b: b.id, ...YES },
 });
 
 class Draft {
@@ -133,7 +139,7 @@ class Draft {
   setGender(id: string, gender: Gender): void {
     const p = this.get(id);
     if (p.gender && p.gender !== gender) {
-      throw new Ask({ text: `${nativeName(p)} के बारे में फिर से बताइए, वे आपके क्या लगते हैं?`, about: id });
+      throw new Ask({ text: `${nativeName(p)} के बारे में फिर से बताइए, वे आपके क्या लगते हैं?`, about: id, on_yes: null });
     }
     p.gender = gender;
   }
@@ -216,7 +222,7 @@ class Draft {
       return;
     }
     if (current.length >= 2) {
-      throw new Ask({ text: `${nativeName(this.get(child))} के माता और पिता के नाम फिर से बताइए?`, about: child });
+      throw new Ask({ text: `${nativeName(this.get(child))} के माता और पिता के नाम फिर से बताइए?`, about: child, on_yes: null });
     }
     this.link("parent_of", parent, child);
   }
@@ -237,6 +243,7 @@ class Draft {
       throw new Ask({
         text: `${nativeName(this.get(older))} और ${nativeName(this.get(younger))} में बड़े कौन हैं?`,
         about: older,
+        on_yes: null,
       });
     }
     this.tree.orders.push({
@@ -295,8 +302,15 @@ class Draft {
       const child = this.children(p.id).find((c) => !c.is_placeholder);
       const spouse = this.spouses(p.id).find((s) => !s.is_placeholder);
       if (!child && !spouse) continue;
-      const role = child ? (p.gender === "f" ? "की माँ" : "के पिता") : p.gender === "f" ? "की पत्नी" : "के पति";
-      this.doubts.push({ text: `क्या ${nativeName((child ?? spouse)!)} ${role} ${nativeName(named)} हैं?`, about: target });
+      const isWoman = (p.gender ?? named.gender) === "f";
+      const role = child ? (isWoman ? "की माँ" : "के पिता") : isWoman ? "की पत्नी" : "के पति";
+      const word = child ? (isWoman ? "maa" : "pita") : isWoman ? "patni" : "pati";
+      const relative = (child ?? spouse)!;
+      this.doubts.push({
+        text: `क्या ${nativeName(relative)} ${role} ${nativeName(named)} हैं?`,
+        about: target,
+        on_yes: isTheir(named, word, relative),
+      });
     }
   }
 
@@ -322,7 +336,7 @@ class Draft {
     if (near.length > 1 || ageUnknown) {
       const names = near.filter((p) => !p.is_placeholder).map(nativeName).join(", ");
       const who = nativeName(this.get(onTheWayTo));
-      throw new Ask({ text: `${who} किनके परिवार से हैं${names ? `, ${names}` : ""}?`, about: onTheWayTo });
+      throw new Ask({ text: `${who} किनके परिवार से हैं${names ? `, ${names}` : ""}?`, about: onTheWayTo, on_yes: null });
     }
     const only = near[0];
     if (only) {
@@ -331,12 +345,22 @@ class Draft {
       const known = this.children(only.id);
       if (isGuess && !known.some((c) => c.id === onTheWayTo)) {
         const who = this.get(onTheWayTo);
+        const isWoman = (last.gender ?? who.gender) === "f";
         const child = known.find((c) => !c.is_placeholder);
         if (!only.is_placeholder) {
-          const role = (last.gender ?? who.gender) === "f" ? "की बेटी" : "के बेटे";
-          throw new Ask({ text: `क्या ${nativeName(who)} ${nativeName(only)} ${role} हैं?`, about: who.id });
+          throw new Ask({
+            text: `क्या ${nativeName(who)} ${nativeName(only)} ${isWoman ? "की बेटी" : "के बेटे"} हैं?`,
+            about: who.id,
+            on_yes: isTheir(who, isWoman ? "beti" : "beta", only),
+          });
         }
-        if (child) throw new Ask({ text: `क्या ${nativeName(who)} और ${nativeName(child)} के माता-पिता एक ही हैं?`, about: who.id });
+        if (child) {
+          throw new Ask({
+            text: `क्या ${nativeName(who)} और ${nativeName(child)} के माता-पिता एक ही हैं?`,
+            about: who.id,
+            on_yes: isTheir(who, isWoman ? "behen" : "bhai", child),
+          });
+        }
       }
       return only.id;
     }
@@ -453,7 +477,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
 
   for (const id of guessed.keys()) useGuess(draft, id);
 
-  for (const u of unsure) questions.push({ text: u.question, about: u.about ? idOf(u.about) : null });
+  for (const u of unsure) questions.push({ text: u.question, about: u.about ? idOf(u.about) : null, on_yes: null });
 
   // A doubt may have been settled by a later change in the same breath.
   questions.push(...draft.doubts.filter((q) => q.about && idOf(q.about) === q.about));

@@ -86,7 +86,7 @@ export function postgresStore(query: Query, files: Files): Store {
       return row!.saved;
     },
     questions: (sessionId) =>
-      all<AskedQuestion>("select id, text, about, asked_at from questions where session_id = $1 order by seq", sessionId),
+      all<AskedQuestion>("select id, text, about, on_yes, asked_at from questions where session_id = $1 order by seq", sessionId),
     async markAsked(session, q) {
       if (q.id) {
         await query("update questions set text = $1, asked_at = now() where id = $2 and session_id = $3", [q.text, q.id, session.id]);

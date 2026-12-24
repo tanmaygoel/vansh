@@ -130,6 +130,18 @@ describe.each([
     expect((await db.recentClips(session.id, 2)).map((c) => c.id)).toEqual(ids.slice(1));
   });
 
+  it("keeps what a yes means until the next thing said", async () => {
+    const { say, session } = await begin();
+    await say("chacha", "Ramesh");
+    await say("chachera_bhai", "Anil");
+    const waiting = (await db.questions(session.id)).find((q) => q.on_yes)!;
+    expect(waiting.on_yes).toMatchObject({ op: "add_relation", word: "beta" });
+    await db.markAsked(session, waiting);
+    expect((await db.questions(session.id)).some((q) => q.on_yes)).toBe(true);
+    await say("mama", "Vinod");
+    expect((await db.questions(session.id)).some((q) => q.on_yes)).toBe(false);
+  });
+
   it("tracks which questions were asked", async () => {
     const { say, session } = await begin();
     await say("bua", "Kiran");

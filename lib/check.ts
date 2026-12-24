@@ -7,6 +7,7 @@ import { findGaps } from "./family/gaps";
 import { nextQuestion } from "./family/interview";
 import { displayName, type Tree } from "./family/types";
 import { matchPeople, type Same } from "./family/match";
+import { saysYes } from "./family/yes";
 import { understand } from "./family/understand";
 import { probabilities } from "./sarvam/prism";
 import { RELATION_STEPS, type RelationWord, type Step as RelationStep } from "./family/words";
@@ -161,16 +162,19 @@ export async function checkEverything(): Promise<Step[]> {
     const two = build(known, person("p4", "रम्मू", "Rammu", "chacha"));
     const cousin = build(build(tree, person("p5", "अनिल", "Anil", "chachera_bhai")), person("p6", "विजय", "Vijay", "chacha"));
     const same = "रमेश और रम्मू, क्या ये एक ही व्यक्ति हैं?";
-    const answers: [before: Tree, asked: string, said: string, people: number][] = [
-      [two, same, "हाँ, एक ही हैं, घर में सब रम्मू कहते थे।", -1],
-      [two, same, "नहीं नहीं, दोनों अलग हैं।", 0],
-      [cousin, "क्या अनिल के पिता विजय हैं?", "हाँ जी, बिल्कुल।", -1],
+    const id = (t: Tree, name: string) => t.people.find((p) => displayName(p) === name)!.id;
+    const merge: Change = { op: "same_person", a: id(two, "Ramesh"), b: id(two, "Rammu"), evidence: "हाँ" };
+    const father: Change = { op: "add_relation", person: id(cousin, "Vijay"), word: "pita", of: id(cousin, "Anil"), evidence: "हाँ" };
+    const answers: [before: Tree, asked: string, yes: Change, said: string, people: number][] = [
+      [two, same, merge, "हाँ, एक ही हैं, घर में सब रम्मू कहते थे।", -1],
+      [two, same, merge, "नहीं नहीं, दोनों अलग हैं।", 0],
+      [cousin, "क्या अनिल के पिता विजय हैं?", father, "हाँ जी, बिल्कुल।", -1],
     ];
     const wrong = await Promise.all(
-      answers.map(async ([before, asked, said, people]) => {
+      answers.map(async ([before, asked, yes, said, people]) => {
         const words = said.split(" ").map((w) => ({ w, start: null, end: null }));
         const checked = await understand({ tree: before, tellerId: me.id, transcript: said, words, recent: [], lastQuestion: asked });
-        const after = applyChanges(before, checked.changes, [], { clipId: "check", language: "hi-IN", words, newId: randomUUID });
+        const after = applyChanges(before, [...(saysYes(said) ? [yes] : []), ...checked.changes], [], { clipId: "check", language: "hi-IN", words, newId: randomUUID });
         const ok = after.tree.people.length - before.people.length === people;
         return ok ? null : `${asked} ${said} [${[...checked.problems, ...after.problems, JSON.stringify(checked.changes)].join(" ")}]`;
       }),

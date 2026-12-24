@@ -3,6 +3,7 @@ import type { Change } from "@/lib/family/changes";
 import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import type { Tree } from "@/lib/family/types";
+import { saysYes } from "@/lib/family/yes";
 import { add, apply, named, relate, say, teller } from "./helpers";
 
 let n = 0;
@@ -38,7 +39,7 @@ describe("new names that could be someone on the tree", () => {
     expect(names).toBe(3);
     expect(plan.questions.map((q) => q.text)).toEqual(["Ramesh और Rammu, क्या ये एक ही व्यक्ति हैं?"]);
     const [a, b] = [named(plan.tree, "Ramesh"), named(plan.tree, "Rammu")];
-    const after = apply(plan.tree, [{ op: "same_person", a: b.id, b: a.id, evidence: "हाँ" }]);
+    const after = apply(plan.tree, [plan.questions[0]!.on_yes!]);
     expect(named(after.tree, "Ramesh").id).toBe(a.id);
     expect(after.tree.people).toHaveLength(plan.tree.people.length - 1);
     expect(after.merge).toEqual([{ gone: b.id, kept: a.id }]);
@@ -66,7 +67,7 @@ describe("places nobody has named yet", () => {
     const tree = say(teller(), "chachera_bhai", "Anil").tree;
     const { plan } = await hear(tree, [add("p1", "Vijay"), relate("p1", "chacha")], 0);
     expect(plan.questions.map((q) => q.text)).toEqual(["क्या Anil के पिता Vijay हैं?"]);
-    const yes = apply(plan.tree, [relate(named(plan.tree, "Vijay").id, "pita", named(plan.tree, "Anil").id)]);
+    const yes = apply(plan.tree, [plan.questions[0]!.on_yes!]);
     expect(yes.questions).toEqual([]);
     expect(yes.tree.people).toHaveLength(plan.tree.people.length - 1);
   });
@@ -75,5 +76,18 @@ describe("places nobody has named yet", () => {
     const { plan } = await hear(family(), [add("p1", "Anil"), relate("p1", "chachera_bhai")], 0);
     expect(plan.questions.map((q) => q.text)).toEqual(["क्या Anil Ramesh के बेटे हैं?"]);
     expect(plan.tree.links.some((l) => l.to_person === named(plan.tree, "Anil").id)).toBe(false);
+    const yes = apply(plan.tree, [plan.questions[0]!.on_yes!]);
+    expect(yes.tree.links.some((l) => l.from_person === named(yes.tree, "Ramesh").id && l.to_person === named(yes.tree, "Anil").id)).toBe(true);
   });
+});
+
+it.each([
+  ["हाँ, एक ही हैं", true],
+  ["जी हाँ बिल्कुल", true],
+  ["जी नहीं", false],
+  ["नहीं नहीं, दोनों अलग हैं", false],
+  ["Yes, the same person", true],
+  ["उनका नाम विजय था", false],
+])("hears %s as yes: %s", (said, yes) => {
+  expect(saysYes(said)).toBe(yes);
 });
