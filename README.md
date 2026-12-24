@@ -23,6 +23,8 @@ Coming before 30 December: relation words from each viewer's side, stories in th
 | Finding people, relations and stories, and writing the next question | Sarvam 105B | `lib/family/understand.ts`, `lib/family/interview.ts` |
 | Speaking the question | Bulbul v4 Flash | `lib/sarvam/text-to-speech.ts` |
 
+The live site runs that round trip once at each build and shows the result at `/api/health`.
+
 The model never decides where a person goes on the tree. It reports the relation word it heard and quotes the speaker's words. Code then checks the quote against the transcript (`lib/family/changes.ts`) and works out the links (`lib/family/apply.ts`).
 
 ## Run it
