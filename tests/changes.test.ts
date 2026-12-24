@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkChanges, parseReply } from "@/lib/family/changes";
-import { relationProblem } from "@/lib/family/heard-words";
+import { parentLinkProblem, relationProblem, toRelationWord } from "@/lib/family/heard-words";
 import { check } from "./helpers";
 
 const said = "मेरे बड़े भाई रमेश जयपुर में रहते थे";
@@ -107,5 +107,23 @@ describe("cousins", () => {
     expect(check("chachera_bhai", "मेरे चचेरे भाई अनिल")).toBeNull();
     expect(check("mamera_bhai", "mere chachere bhai Anil")).not.toBeNull();
     expect(check("chachera_bhai", "mere chachere bhai Anil", "e2")).toContain("must be the speaker");
+  });
+});
+
+describe("what the model writes", () => {
+  it.each([
+    ["wife", "patni"],
+    ["पत्नी", "patni"],
+    ["बेटी", "beti"],
+    ["Bada bhai", "bada_bhai"],
+    ["uncle", "uncle"],
+    ["चचेरे", "चचेरे"],
+  ])("reads the word %s as %s", (written, word) => {
+    expect(toRelationWord(written)).toBe(word);
+  });
+
+  it("does not take a sister for a child", () => {
+    expect(parentLinkProblem("My younger sister Neela")).toContain("not say");
+    expect(parentLinkProblem("उनकी बेटी लता")).toBeNull();
   });
 });

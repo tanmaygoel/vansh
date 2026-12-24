@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { relationProblem } from "./heard-words";
+import { parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
 import { quotedIn } from "./names";
 import { RELATION_WORDS } from "./words";
 
@@ -32,7 +32,7 @@ const changeSchema = z.discriminatedUnion("op", [
     op: z.literal("add_relation"),
     /** `person` is the `word` of `of`: "mere tau Ramesh" is person Ramesh, word tau, of the speaker. */
     person: ref,
-    word: z.enum(RELATION_WORDS),
+    word: z.preprocess(toRelationWord, z.enum(RELATION_WORDS)),
     of: ref,
     evidence,
   }),
@@ -117,7 +117,10 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
     const parsed = changeSchema.safeParse(item);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      problems.push(`${at}: ${issue?.path.join(".") || "item"} ${issue?.message ?? "is not valid"}`);
+      const field = issue?.path.join(".") || "item";
+      const given = item && typeof item === "object" ? JSON.stringify((item as Record<string, unknown>)[field]) : undefined;
+      const message = field === "word" ? "is not one of the relation words listed above." : (issue?.message ?? "is not valid");
+      problems.push(`${at}: ${field} ${given ?? ""} ${message}`);
       return;
     }
     const change = parsed.data;
@@ -134,8 +137,8 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
       problems.push(`${at}: name "${change.name}" was not said. Copy it exactly as the transcript spells it.`);
       return;
     }
-    if (change.op === "add_relation") {
-      const wrong = relationProblem(change, ctx.teller);
+    if (change.op === "add_relation" || (change.op === "add_link" && change.type === "parent_of")) {
+      const wrong = change.op === "add_relation" ? relationProblem(change, ctx.teller) : parentLinkProblem(change.evidence);
       if (wrong) {
         problems.push(`${at}: ${wrong}`);
         return;

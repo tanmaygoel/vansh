@@ -60,6 +60,34 @@ const SUPPORTS = new Map([...HEARD, ...COUSINS].flatMap(([forms, words]) => form
 const COUSIN_WORDS = new Set(COUSINS.flatMap(([forms]) => forms.split(" ").map(normalise)));
 const MY = new Set(["मेरे", "मेरी", "मेरा", "हमारे", "हमारी", "हमारा", "mere", "meri", "mera", "hamare", "hamari", "hamara", "my", "our"]);
 
+/** Other ways the model writes a relation word. Only words with one possible meaning are here, so "uncle" is not. */
+const WRITTEN: Record<string, RelationWord> = {
+  father: "pita", mother: "maa", wife: "patni", husband: "pati", son: "beta", daughter: "beti", brother: "bhai", sister: "behen",
+  older_brother: "bada_bhai", elder_brother: "bada_bhai", younger_brother: "chhota_bhai",
+  older_sister: "badi_behen", elder_sister: "badi_behen", younger_sister: "chhoti_behen",
+  daughter_in_law: "bahu", son_in_law: "damaad", father_in_law: "sasur", mother_in_law: "saas",
+  bhaiya: "bada_bhai", didi: "badi_behen", biwi: "patni", papa: "pita", mummy: "maa",
+};
+
+/** The relation word for something the model wrote, in Hindi, Hindi in English letters or English. */
+export function toRelationWord(written: unknown): unknown {
+  if (typeof written !== "string") return written;
+  const key = normalise(written).replaceAll(" ", "_");
+  if (WRITTEN[key]) return WRITTEN[key];
+  // A Hindi word in its own script stands for the first relation it can support.
+  const own = /[\u0900-\u097F]/.test(key) && !key.includes("_") && !COUSIN_WORDS.has(key) ? SUPPORTS.get(key)?.[0] : undefined;
+  return own ?? key;
+}
+
+const PARENTHOOD = new Set<RelationWord>(["pita", "maa", "beta", "beti"]);
+
+/** What is wrong with a parent link whose quoted words are about some other relation, such as a sister. */
+export function parentLinkProblem(evidence: string): string | null {
+  const relations = normalise(evidence).split(" ").filter((w) => SUPPORTS.has(w));
+  if (relations.length === 0 || relations.some((w) => SUPPORTS.get(w)!.some((r) => PARENTHOOD.has(r)))) return null;
+  return `"${evidence}" does not say that anyone is a parent. Use add_relation with the word that was said.`;
+}
+
 /** Titles such as "phuphaji Mahesh" mean the speaker's own phupha unless somebody else is named as the owner. */
 const TITLES = new Set<RelationWord>(
   ["dada", "dadi", "nana", "nani", "tau", "tai", "chacha", "chachi", "bua", "phupha", "mama", "mami", "mausi", "mausa"],

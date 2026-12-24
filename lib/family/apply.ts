@@ -334,8 +334,9 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     });
   }
 
-  // Closer relations next: "phupha Mahesh" can only be tied to bua Kiran once she is on the tree.
-  const distance = (c: Change) => (c.op === "add_relation" ? RELATION_STEPS[c.word].length : 0);
+  // Relation words are what was said; bare links are the model's own reading, so they come last.
+  // Closer relations first: "phupha Mahesh" can only be tied to bua Kiran once she is on the tree.
+  const distance = (c: Change) => (c.op === "add_relation" ? RELATION_STEPS[c.word].length : c.op === "add_link" ? 9 : 0);
   for (const c of changes.toSorted((a, b) => distance(a) - distance(b))) {
     if (c.op === "add_person") continue;
     if (c.op === "add_story") {
