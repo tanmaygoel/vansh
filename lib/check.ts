@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { DEMO_CLIPS, DEMO_ROOT, demoTree } from "./demo";
+import { DEMO_ROOT, demoTree } from "./demo";
 import { applyChanges } from "./family/apply";
 import type { Change } from "./family/changes";
 import { findGaps } from "./family/gaps";
@@ -188,18 +188,10 @@ export async function checkEverything(): Promise<Step[]> {
   });
 
   await run("Sarvam 105B translates a story and keeps the names", async () => {
-    const said = "बुआ किरण की शादी में चाचा रमेश ने पूरे गाँव को लड्डू खिलाए। उस दिन पिताजी दादाजी की पुरानी लालटेन लेकर आए।";
+    const said = "बुआ किरण की शादी में चाचा रमेश ने पूरे गाँव को लड्डू खिलाए। उस दिन पिताजी दादाजी की पुरानी लालटेन लेकर आए, और पकड़ा हर बार रमेश ही गया, मैं कभी नहीं।";
     const english = await translateStory(forTranslation(said, known.people, "en-IN"), "hi-IN", "en-IN");
-    if (!/Kiran/.test(english) || !/Chacha Ramesh/i.test(english) || !/(father|pitaji|papa).*Dada/i.test(english)) throw new Error(english);
+    if (!/Kiran/.test(english) || !/Chacha Ramesh/i.test(english) || !/(father|pitaji|papa).*Dada/i.test(english) || /never Ramesh/i.test(english)) throw new Error(english);
     return [null, english];
-  });
-
-  await run("Translation compare", async () => {
-    const demo = demoTree().people;
-    const said = DEMO_CLIPS.find((c) => c.id === "pickle")!.text;
-    const older = said.replace("पकड़ा हर बार अनिल ही जाता था, मैं कभी नहीं।", "लेकिन पकड़ा हमेशा अनिल जाता था।");
-    const out = await Promise.all([translateStory(forTranslation(said, demo, "en-IN"), "hi-IN", "en-IN", true), translateStory(said, "hi-IN", "en-IN", true), translateStory(forTranslation(older, demo, "en-IN"), "hi-IN", "en-IN", true)]);
-    return [null, out.map((t, i) => `[${i}] ${t}`).join(" ### ")];
   });
 
   const audio = await run("Bulbul v4 Flash speaks", async () => {
