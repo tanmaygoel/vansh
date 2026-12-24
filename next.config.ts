@@ -15,6 +15,7 @@ const config: NextConfig = {
           { key: "Permissions-Policy", value: "microphone=(self), camera=(), geolocation=()" },
         ],
       },
+      { source: "/call/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/f/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
     ];
   },

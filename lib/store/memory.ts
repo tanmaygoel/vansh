@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Story, Tree } from "@/lib/family/types";
-import type { AskedQuestion, Clip, Family, Session, Store } from "./types";
+import type { AskedQuestion, Clip, Family, Invite, Session, Store } from "./types";
 
 /** Keeps everything in memory, for local work and tests without a database. Lost on restart. */
 export function memoryStore(): Store {
@@ -11,8 +11,15 @@ export function memoryStore(): Store {
   const sessions = new Map<string, Session>();
   const clips = new Map<string, Clip>();
   const questions = new Map<string, AskedQuestion[]>();
+  const invites = new Map<string, Omit<Invite, "answered"> & { token_hash: string }>();
+  const invitedTo = new Map<string, string>();
   const translations = new Map<string, Record<string, string>>();
   const files = new Map<string, ArrayBuffer>();
+
+  const show = ({ token_hash: _, ...i }: Omit<Invite, "answered"> & { token_hash: string }): Invite => ({
+    ...i,
+    answered: [...clips.values()].some((c) => invitedTo.get(c.session_id) === i.id),
+  });
 
   return {
     async createFamily({ name, language, token_hash }, teller) {
@@ -23,7 +30,7 @@ export function memoryStore(): Store {
       return family;
     },
     async familyByToken(hash) {
-      return [...families.values()].find((f) => f.token_hash === hash) ?? null;
+      return [...families.values()].find((f) => f.token_hash === hash) ?? families.get(invites.get(hash)?.family_id ?? "") ?? null;
     },
     async tree(id) {
       return structuredClone(trees.get(id) ?? { people: [], links: [], orders: [] });
@@ -43,10 +50,24 @@ export function memoryStore(): Store {
         .filter((c) => c.family_id === familyId && ids.includes(c.id))
         .map(({ id, transcript, words, language, session_id }) => ({ id, transcript, words, language, teller_person: sessions.get(session_id)!.teller_person }));
     },
-    async createSession(s) {
-      const session = { id: randomUUID(), ...s };
+    async createInvite(i) {
+      invites.set(i.token_hash, { ...i, opened_at: null });
+    },
+    async inviteByToken(hash) {
+      const found = invites.get(hash);
+      return found ? show(found) : null;
+    },
+    async openInvite(id) {
+      for (const i of invites.values()) if (i.id === id) i.opened_at ??= new Date().toISOString();
+    },
+    async invites(familyId) {
+      return [...invites.values()].filter((i) => i.family_id === familyId).map(show).reverse();
+    },
+    async createSession({ family_id, teller_person, language, invite }) {
+      const session = { id: randomUUID(), family_id, teller_person, language };
       sessions.set(session.id, session);
-      questions.set(session.id, []);
+      if (invite) invitedTo.set(session.id, invite.id);
+      questions.set(session.id, invite ? [{ id: randomUUID(), text: invite.question, about: null, on_yes: null, asked_at: null }] : []);
       return session;
     },
     async session(familyId, id) {
@@ -73,6 +94,7 @@ export function memoryStore(): Store {
       for (const { gone, kept } of plan.merge) {
         for (const s of stories.get(clip.family_id)!) s.people = [...new Set(s.people.map((id) => (id === gone ? kept : id)))];
         for (const s of sessions.values()) if (s.teller_person === gone) s.teller_person = kept;
+        for (const i of invites.values()) if (i.person === gone) i.person = kept;
         for (const q of [...questions.values()].flat()) if (q.about === gone) q.about = kept;
       }
       stories.get(clip.family_id)!.push(...structuredClone(plan.save.stories));

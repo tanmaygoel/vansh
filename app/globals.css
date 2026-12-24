@@ -53,7 +53,7 @@ a { color: var(--madder-dark); }
 
 form { display: grid; gap: 1.1rem; }
 label { display: grid; gap: .3rem; font-weight: 600; }
-input, select {
+input, select, textarea {
   width: 100%;
   min-height: 3rem;
   padding: .4rem .8rem;
@@ -145,4 +145,42 @@ input, select {
   .opened { padding-bottom: 52dvh; }
   /* Half the screen, so the tree above can be seen lighting up. */
   .panel { width: 100%; max-height: 52dvh; border-radius: 1rem 1rem 0 0; }
+}
+
+.more { display: grid; gap: .5rem; max-width: 36rem; }
+.more details { border-top: 1px solid var(--edge); }
+.more summary { min-height: 3rem; padding: .6rem 0; font-weight: 600; cursor: pointer; }
+.more form { padding-bottom: 1.5rem; }
+.made { display: grid; gap: .75rem; }
+.sent { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.sent li { display: grid; }
+
+.call {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  gap: 2rem;
+  padding: 3rem 1.5rem 2.5rem;
+  background: #43170d;
+  color: #fdf3e2;
+  text-align: center;
+}
+.call .caller { align-self: center; display: grid; justify-items: center; gap: .5rem; }
+.call h1 { font-size: 2.25rem; }
+.ring { display: grid; place-items: center; width: 7.5rem; height: 7.5rem; margin-bottom: 1.25rem; border-radius: 50%; background: var(--madder); font: 400 2.5rem/1 var(--serif); }
+.call .question { max-width: 24rem; font-size: 1.75rem; }
+.call .stack { grid-row: 3; align-self: end; display: grid; gap: 1.75rem; justify-items: center; max-width: 24rem; }
+.call .answers { grid-row: 3; align-self: end; display: flex; gap: 5rem; }
+.stack .answers { grid-row: auto; }
+.answer { display: grid; justify-items: center; gap: .6rem; padding: 0; border: 0; background: none; color: inherit; font: 400 1.05rem var(--sans); cursor: pointer; }
+.answer span { display: grid; place-items: center; width: 4.75rem; height: 4.75rem; border-radius: 50%; }
+.answer.yes span { background: #2f7d4f; }
+.answer.no span { background: #b3261e; }
+.call .alert { font-weight: 600; }
+.button.light { justify-self: center; background: #fdf3e2; color: #43170d; }
+.call :focus-visible { outline-color: #fdf3e2; }
+@media (prefers-reduced-motion: no-preference) {
+  .call:not(.talking) .ring { animation: ring 1.8s ease-out infinite; }
+  @keyframes ring { from { box-shadow: 0 0 0 0 rgb(253 243 226 / .45); } to { box-shadow: 0 0 0 2.25rem rgb(253 243 226 / 0); } }
 }

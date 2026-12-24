@@ -236,6 +236,7 @@ export async function checkEverything(): Promise<Step[]> {
       gaps: findGaps(plan.tree, plan.save.stories, me.id),
       unclear: null,
       asked: [],
+      opening: false,
       recent: [heard.text],
     });
     if (!question) throw new Error("No usable question.");

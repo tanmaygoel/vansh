@@ -16,6 +16,18 @@ export interface Session {
   language: Language;
 }
 
+export type SessionKind = "conversation" | "link_answer" | "upload";
+
+export interface Invite {
+  id: string;
+  family_id: string;
+  /** Who the question is for. */
+  person: string;
+  question: string;
+  opened_at: string | null;
+  answered: boolean;
+}
+
 export interface Clip {
   /** Made on the phone, so a piece sent twice is saved once. */
   id: string;
@@ -35,6 +47,7 @@ export interface AskedQuestion extends Question {
 
 export interface Store {
   createFamily(family: { name: string; language: Language; token_hash: string }, teller: Person): Promise<Family>;
+  /** Opens with the family link, or with a link made for one relative. */
   familyByToken(tokenHash: string): Promise<Family | null>;
   tree(familyId: string): Promise<Tree>;
   stories(familyId: string): Promise<Story[]>;
@@ -42,7 +55,13 @@ export interface Store {
   saveTranslation(familyId: string, storyId: string, language: Language, text: string): Promise<void>;
   /** The named recordings, with who was talking. */
   clipTexts(familyId: string, ids: string[]): Promise<ClipText[]>;
-  createSession(s: { family_id: string; teller_person: string; language: Language }): Promise<Session>;
+  /** With an invite, its question is the first one asked. */
+  createSession(s: { family_id: string; teller_person: string; language: Language; kind?: SessionKind; invite?: Invite }): Promise<Session>;
+  createInvite(i: { id: string; family_id: string; token_hash: string; person: string; question: string }): Promise<void>;
+  inviteByToken(tokenHash: string): Promise<Invite | null>;
+  openInvite(id: string): Promise<void>;
+  /** Newest first. */
+  invites(familyId: string): Promise<Invite[]>;
   session(familyId: string, id: string): Promise<Session | null>;
   clip(familyId: string, id: string): Promise<Clip | null>;
   /** Oldest first. */

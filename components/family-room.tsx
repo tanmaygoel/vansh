@@ -5,6 +5,8 @@ import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
 import { familySource } from "./person-panel";
 import { Talk } from "./talk";
+import { VoiceNote } from "./voice-note";
+import { AskRelative } from "./ask-relative";
 import { FamilyTree } from "./family-tree";
 
 interface Props {
@@ -45,6 +47,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
   // Until links for relatives exist, the first person on the tree is the one talking.
   const teller = tree.people.find((p) => !p.is_placeholder);
 
+  const named = tree.people.filter((p) => !p.is_placeholder);
   const source = useMemo(() => familySource(token), [token]);
 
   return (
@@ -54,6 +57,18 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
         <span className="brand">वंश Vansh</span>
       </header>
       {teller && <Talk token={token} teller={teller} language={language} onTree={show} />}
+      {tree.people.length > 1 && (
+        <div className="more">
+          <details>
+            <summary>Ask a relative</summary>
+            <AskRelative token={token} people={named} language={language} />
+          </details>
+          <details>
+            <summary>Add a WhatsApp voice note</summary>
+            <VoiceNote token={token} people={named} language={language} onTree={show} />
+          </details>
+        </div>
+      )}
       <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} startIn={language === "en-IN" ? "english" : "hindi"} />
     </main>
   );

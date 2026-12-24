@@ -133,6 +133,24 @@ describe.each([
     ]);
   });
 
+  it("asks an invited relative their question first, and knows when they answered", async () => {
+    const { say, family, me, clip } = await begin();
+    const [id, hash] = [randomUUID(), randomUUID()];
+    await db.createInvite({ id, family_id: family.id, token_hash: hash, person: me.id, question: "दादी कैसी थीं?" });
+    expect(await db.familyByToken(hash)).toMatchObject({ id: family.id });
+    const invite = (await db.inviteByToken(hash))!;
+    expect(invite).toMatchObject({ id, person: me.id, opened_at: null, answered: false });
+    await db.openInvite(id);
+    const session = await db.createSession({ family_id: family.id, teller_person: me.id, language: "hi-IN", kind: "link_answer", invite });
+    expect(await db.questions(session.id)).toMatchObject([{ text: "दादी कैसी थीं?", asked_at: null }]);
+    expect((await db.invites(family.id))[0]).toMatchObject({ answered: false, opened_at: expect.anything() });
+    const c = await clip();
+    await db.saveClip({ ...c, id: randomUUID(), session_id: session.id }, new ArrayBuffer(8));
+    expect((await db.invites(family.id))[0]!.answered).toBe(true);
+    expect(await db.inviteByToken("wrong")).toBeNull();
+    await say("mama", "Vinod");
+  });
+
   it("keeps the recording, and hides it from other families", async () => {
     const [a, b] = [await begin(), await begin()];
     const c = await a.clip();

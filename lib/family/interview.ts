@@ -20,6 +20,8 @@ export interface InterviewState {
   /** Something the last answer left unclear. It is asked before anything new. */
   unclear: string | null;
   asked: string[];
+  /** True before anything has been asked or said. */
+  opening: boolean;
   recent: string[];
 }
 
@@ -34,7 +36,7 @@ export async function nextQuestion(s: InterviewState): Promise<{ text: string; a
 
   const goal = s.unclear
     ? `Ask this, reworded simply: ${s.unclear}`
-    : s.asked.length === 0 && s.recent.length === 0
+    : s.opening
       ? "This is the first question. Ask something easy and pleasant about where they were born and who was at home."
       : `Pick the most natural one of these to ask about:\n${s.gaps.slice(0, 6).map((g) => `- ${g.missing}`).join("\n") || "- any childhood memory"}`;
   const prompt = [

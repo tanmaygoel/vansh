@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { store } from "./store";
-import type { Family } from "./store/types";
+import type { Family, Invite } from "./store/types";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -11,6 +11,11 @@ export const hashToken = (token: string) => sha256(token);
 
 export async function openFamily(token: string): Promise<Family | null> {
   return /^[\w-]{32}$/.test(token) ? store().familyByToken(hashToken(token)) : null;
+}
+
+/** The question a link was made for, when it was made for one relative. */
+export async function openInvite(token: string): Promise<Invite | null> {
+  return /^[\w-]{32}$/.test(token) ? store().inviteByToken(hashToken(token)) : null;
 }
 
 export function passcodeMatches(given: string): boolean {

@@ -1,7 +1,7 @@
 import "server-only";
 import type { ClipText } from "@/lib/family/moments";
 import type { Story, Tree } from "@/lib/family/types";
-import type { AskedQuestion, Clip, Family, Session, Store } from "./types";
+import type { AskedQuestion, Clip, Family, Invite, Session, Store } from "./types";
 
 /** Runs one parameterised query. Neon in the app, an in-process Postgres in the tests. */
 export type Query = (text: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -13,6 +13,8 @@ export interface Files {
 
 const PERSON = "id, names, nicknames, gender, living, place, birth_year, death_year, is_placeholder, confirmed, clip_id, evidence";
 const CLIP = "id, family_id, session_id, storage_path, transcript, words, language, understood";
+const INVITE = `id, family_id, person, question, opened_at, exists (
+  select from sessions s join clips c on c.session_id = s.id where s.invite_id = invites.id) as answered`;
 const SESSION = "id, family_id, teller_person, language";
 
 export function postgresStore(query: Query, files: Files): Store {
@@ -34,7 +36,12 @@ export function postgresStore(query: Query, files: Files): Store {
         teller.gender,
       ))!;
     },
-    familyByToken: (hash) => one<Family>("select id, name, languages from families where token_hash = $1", hash),
+    familyByToken: (hash) => 
+      one<Family>(
+        `select id, name, languages from families
+         where token_hash = $1 or id = (select family_id from invites where token_hash = $1)`,
+        hash,
+      ),
     async tree(id) {
       // One statement, so people and links always come from the same moment.
       const row = await one<{ tree: Tree }>(
@@ -72,12 +79,32 @@ export function postgresStore(query: Query, files: Files): Store {
       ),
     async createSession(s) {
       return (await one<Session>(
-        `insert into sessions (family_id, teller_person, language, consent_at) values ($1, $2, $3, now()) returning ${SESSION}`,
+        `with s as (insert into sessions (family_id, teller_person, language, kind, invite_id, consent_at)
+                    values ($1, $2, $3, $4, $5, now()) returning ${SESSION}),
+              q as (insert into questions (family_id, session_id, text) select $1, s.id, $6::text from s where $6::text is not null)
+         select * from s`,
         s.family_id,
         s.teller_person,
         s.language,
+        s.kind ?? "conversation",
+        s.invite?.id ?? null,
+        s.invite?.question ?? null,
       ))!;
     },
+    async createInvite(i) {
+      await query("insert into invites (id, family_id, token_hash, person, question) values ($1, $2, $3, $4, $5)", [
+        i.id,
+        i.family_id,
+        i.token_hash,
+        i.person,
+        i.question,
+      ]);
+    },
+    inviteByToken: (hash) => one<Invite>(`select ${INVITE} from invites where token_hash = $1`, hash),
+    async openInvite(id) {
+      await query("update invites set opened_at = now() where id = $1 and opened_at is null", [id]);
+    },
+    invites: (familyId) => all<Invite>(`select ${INVITE} from invites where family_id = $1 order by seq desc`, familyId),
     session: (familyId, id) => one<Session>(`select ${SESSION} from sessions where family_id = $1 and id = $2`, familyId, id),
     clip: (familyId, id) => one<Clip>(`select ${CLIP} from clips where family_id = $1 and id = $2`, familyId, id),
     async recentClips(sessionId, count) {

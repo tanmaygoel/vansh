@@ -24,13 +24,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       db.questions(session.id),
     ]);
     const unclear = questions.find((q) => !q.asked_at);
-    const question = await nextQuestion({
+    // Before anything is said, the only question waiting is the one a relative was sent, asked word for word.
+    const sent = clips.length === 0 && unclear ? { text: unclear.text, about: unclear.about } : null;
+    const question = sent ?? (await nextQuestion({
       language: session.language,
       gaps: findGaps(tree, stories, session.teller_person),
       unclear: unclear?.text ?? null,
       asked: questions.filter((q) => q.asked_at).map((q) => q.text),
+      opening: questions.length === 0 && clips.length === 0,
       recent: clips.map((c) => c.transcript),
-    });
+    }));
     if (!question) return Response.json({ text: null, audio: null });
 
     // A question that cannot be spoken is still shown, so the conversation goes on.
