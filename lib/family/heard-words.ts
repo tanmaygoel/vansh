@@ -102,7 +102,7 @@ export function parentLinkProblem(evidence: string): string | null {
 const TITLES = new Set<RelationWord>(
   ["dada", "dadi", "nana", "nani", "tau", "tai", "chacha", "chachi", "bua", "phupha", "mama", "mami", "mausi", "mausa"],
 );
-const SOMEONES = new Set(
+export const SOMEONES = new Set(
   "के की का उनके उनकी उनका उसके उसकी उसका इनके इनकी इनका अपने अपनी ke ki ka unke unki unka uske uski inke inki apne apni his her their s".split(" "),
 );
 

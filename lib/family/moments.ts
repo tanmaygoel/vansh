@@ -1,4 +1,6 @@
+import { SOMEONES } from "./heard-words";
 import { nameKey, normalise } from "./names";
+import { relationsFrom } from "./relations";
 import type { Person, Story, Tree, Word } from "./types";
 
 /** A recording and who was talking. */
@@ -29,8 +31,29 @@ export interface Moment {
   words: TimedWord[];
 }
 
+const ALSO: Record<string, string> = {
+  पापा: "pita", पापाजी: "pita", पिताजी: "pita", बाबूजी: "pita", papa: "pita", pitaji: "pita",
+  मम्मी: "maa", अम्मा: "maa", माताजी: "maa", mummy: "maa", भाभीजी: "bhabhi",
+};
+
+/** Relation words that can mean only one person when this speaker says them, such as "dadaji". */
+export function callsOf(tree: Tree, teller: string): Map<string, string> {
+  const byWord = new Map<string, Set<string>>();
+  for (const [id, r] of relationsFrom(tree, teller, "hi-IN")) {
+    for (const word of [r.native, r.latin].map(normalise)) byWord.set(word, (byWord.get(word) ?? new Set()).add(id));
+  }
+  const calls = new Map<string, string>();
+  for (const [word, ids] of byWord) {
+    if (ids.size !== 1 || word.includes(" ")) continue;
+    const [id] = ids as unknown as [string];
+    for (const form of [word, `${word}जी`, `${word}ji`]) calls.set(form, id);
+  }
+  for (const [form, word] of Object.entries(ALSO)) if (calls.has(word)) calls.set(normalise(form), calls.get(word)!);
+  return calls;
+}
+
 /** Which person each word names. When two people share a name, the ones the story is about come first. */
-export function nameWords(words: Word[], people: Person[], about: string[]): TimedWord[] {
+export function nameWords(words: Word[], people: Person[], about: string[], calls = new Map<string, string>()): TimedWord[] {
   const byLength = people
     .filter((p) => !p.is_placeholder)
     .flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames].flatMap((n) => (n ? [{ id: p.id, parts: nameKey(n).split(" ") }] : [])))
@@ -41,6 +64,8 @@ export function nameWords(words: Word[], people: Person[], about: string[]): Tim
     if (out[i]!.person) continue;
     const match = byLength.find(({ parts }) => parts.every((p, k) => p && said[i + k] === p));
     match?.parts.forEach((_, k) => (out[i + k]!.person = match.id));
+    // "Dadaji" is the speaker's own, but "unke dadaji" is somebody else's.
+    if (!match && !SOMEONES.has(said[i - 1] ?? "")) out[i]!.person = calls.get(said[i]!) ?? null;
   }
   return out;
 }
@@ -60,7 +85,7 @@ export function findQuote(quote: string, words: Word[]): [number, number] | null
 export function momentsFor(personId: string, tree: Tree, stories: Story[], clips: ClipText[]): Moment[] {
   const byId = new Map(clips.map((c) => [c.id, c]));
   const make = (kind: Moment["kind"], id: string, text: string, clip: ClipText, range: [number, number] | null, about: string[]): Moment => {
-    const words = nameWords(range ? clip.words.slice(range[0], range[1] + 1) : clip.words, tree.people, about);
+    const words = nameWords(range ? clip.words.slice(range[0], range[1] + 1) : clip.words, tree.people, about, callsOf(tree, clip.teller_person));
     const [start, end] = [words.find((w) => w.start !== null)?.start ?? null, words.findLast((w) => w.end !== null)?.end ?? null];
     const whole = !range || start === null || end === null;
     return { id, kind, text, language: clip.language, teller: clip.teller_person, clip_id: clip.id, start: whole ? null : start, end: whole ? null : end, words };
@@ -88,7 +113,9 @@ export function momentsFor(personId: string, tree: Tree, stories: Story[], clips
     const range = findQuote(evidence, clip.words);
     if (!range) continue;
     const text = clip.words.slice(range[0], range[1] + 1).map((w) => w.w).join(" ");
-    quotes.set(key, make("said", id, text, clip, range, [personId]));
+    const quote = make("said", id, text, clip, range, [personId]);
+    // A son's quote also made the link to his father, but it says nothing about the father unless it names him.
+    if (id === personId || quote.words.some((w) => w.person === personId)) quotes.set(key, quote);
   }
   // A quote inside a longer one, or inside a story, says nothing new.
   const holds = (outer: Moment, inner: Moment) =>
@@ -96,6 +123,19 @@ export function momentsFor(personId: string, tree: Tree, stories: Story[], clips
   const all = [...quotes.values()];
   const said = all.filter((q) => ![...told, ...all].some((o) => holds(o, q)));
   return [...told, ...said];
+}
+
+/** Kin words that English has no word for. Mayura turned "chacha Ramesh" into "the in-laws, Ramesh". */
+const KEPT: Record<string, string> = {
+  दादा: "Dada", दादी: "Dadi", नाना: "Nana", नानी: "Nani", ताऊ: "Tau", ताई: "Tai", चाचा: "Chacha", चाची: "Chachi", बुआ: "Bua", फूफा: "Phupha",
+  मामा: "Mama", मामी: "Mami", मौसी: "Mausi", मौसा: "Mausa", भाभी: "Bhabhi", जीजा: "Jija", जेठ: "Jeth", जेठानी: "Jethani", देवर: "Devar", देवरानी: "Devrani", ननद: "Nanad",
+};
+const KEPT_WORD = new RegExp(`(?<![\\p{L}\\p{M}])(${Object.keys(KEPT).join("|")})( ?जी)?(?![\\p{L}\\p{M}])`, "gu");
+
+/** Text made ready for the translator, with names and kin words as an English reader would see them. */
+export function forTranslation(text: string, people: Person[], to: string): string {
+  if (to === "hi-IN") return withNamesIn(text, people, "native");
+  return withNamesIn(text, people, "latin").replace(KEPT_WORD, (_, word: string, ji?: string) => KEPT[word]! + (ji ? "ji" : ""));
 }
 
 /** Names go to the translator already in the reader's letters, so that किरण does not become "ray". */

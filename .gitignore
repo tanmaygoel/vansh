@@ -19,5 +19,5 @@ next-env.d.ts
 *.opus
 *.m4a
 *.mp3
-# Synthetic voices of the invented demo family are allowed.
-!/public/demo/**
+# Made during the build by scripts/demo-voices.ts.
+/public/demo/

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { findQuote, momentsFor, nameWords, withNamesIn, type ClipText } from "@/lib/family/moments";
+import { DEMO_CLIPS, demoFamily } from "@/lib/demo";
+import { align } from "@/lib/audio/align";
+import { findQuote, forTranslation, momentsFor, nameWords, withNamesIn, type ClipText } from "@/lib/family/moments";
 import type { Story } from "@/lib/family/types";
 import { pieces } from "@/lib/sarvam/translate";
 import { person } from "./helpers";
@@ -47,4 +49,42 @@ it("writes names in the reader's letters before translating", () => {
 it("cuts long text at sentences", () => {
   expect(pieces("एक। दो। तीन।", 8)).toEqual(["एक। दो।", "तीन।"]);
   expect(pieces("a".repeat(25), 10)).toHaveLength(3);
+});
+
+describe("the demo family", () => {
+  const { tree, stories, tellers } = demoFamily();
+  const clips = DEMO_CLIPS.map((c) => ({ id: c.id, transcript: c.text, words: timed(c.text), language: "hi-IN", teller_person: tellers.get(c.id)! }));
+  const id = (latin: string) => tree.people.find((p) => p.names.latin === latin)!.id;
+
+  it("has a story about everyone, and quotes that can be found", () => {
+    for (const p of tree.people.filter((x) => !x.is_placeholder && x.id !== "demo-0")) {
+      expect(momentsFor(p.id, tree, stories, clips).some((m) => m.kind === "story"), p.names.latin).toBe(true);
+      expect(findQuote(p.evidence!, clips.find((c) => c.id === p.clip_id)!.words), p.names.latin).not.toBeNull();
+    }
+  });
+
+  it("lights up a relation word as the person it means to the speaker", () => {
+    const bicycle = momentsFor(id("Kiran"), tree, stories, clips).find((m) => m.id === "bicycle")!;
+    expect(bicycle.words.filter((w) => w.person).map((w) => [w.w, w.person])).toEqual([
+      ["बुआ", id("Kiran")],
+      ["किरण", id("Kiran")],
+      ["दादाजी", id("Harinarayan")],
+    ]);
+    const brother = momentsFor(id("Vinod"), tree, stories, clips).find((m) => m.id === "brother")!;
+    expect(brother.words.find((w) => w.w === "कैलाश")!.person).toBe(id("Kailash"));
+  });
+
+  it("keeps kin words for the translator", () => {
+    expect(forTranslation("ताऊजी रमेश और दादी शांति, ताऊस नहीं", tree.people, "en-IN")).toBe("Tauji Ramesh और Dadi Shanti, ताऊस नहीं");
+  });
+});
+
+it("times the words of a known text from what was heard", () => {
+  const heard = [{ w: "एक", start: 0, end: 1 }, { w: "दोन", start: 1, end: 2 }, { w: "तीन", start: 3, end: 4 }];
+  expect(align("एक दो तीन चार", heard)).toEqual([
+    { w: "एक", start: 0, end: 1 },
+    { w: "दो", start: 1, end: 3 },
+    { w: "तीन", start: 3, end: 4 },
+    { w: "चार", start: 4, end: 4 },
+  ]);
 });

@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { FamilyTree } from "@/components/family-tree";
-import { DEMO_ROOT, demoTree } from "@/lib/demo";
+import { DemoFamily } from "@/components/demo-family";
+import { demoTree } from "@/lib/demo";
+import { demoStories } from "@/lib/demo-voices";
+
+export const dynamic = "force-static";
 
 export default function Home() {
   return (
@@ -15,9 +18,10 @@ export default function Home() {
       </div>
       <section aria-labelledby="demo">
         <h2 id="demo">The Kesari family</h2>
-        <p className="soft">A demo. This family is invented.</p>
+        <p>Tap anyone to hear their story, and watch the tree as people are named.</p>
+        <p className="soft">A demo. This family is invented, and the voices are made by a computer.</p>
       </section>
-      <FamilyTree tree={demoTree()} rootId={DEMO_ROOT} startIn="hindi" />
+      <DemoFamily tree={demoTree()} stories={demoStories()} />
     </main>
   );
 }

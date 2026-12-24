@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { DemoStories } from "@/lib/demo-voices";
 import type { Moment } from "@/lib/family/moments";
 import { displayName, nativeName, type Person, type Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
 
 export interface StorySource {
   moments(personId: string): Promise<Moment[]>;
-  recording(clipId: string): string;
+  /** Null when there is no sound to play. */
+  recording(clipId: string): string | null;
   text(storyId: string, language: Language): Promise<string>;
-  readAloud(storyId: string, language: Language): string;
+  readAloud(storyId: string, language: Language): string | null;
 }
 
 async function get<T>(url: string): Promise<T> {
@@ -27,6 +29,18 @@ export function familySource(token: string): StorySource {
     recording: (id) => `${api}/clips/${id}/audio`,
     text: async (id, language) => (await get<{ text: string }>(`${api}/stories/${id}/${language}`)).text,
     readAloud: (id, language) => `${api}/stories/${id}/${language}/audio`,
+  };
+}
+
+export function demoSource({ moments, english, hasSound }: DemoStories): StorySource {
+  return {
+    moments: async (id) => moments[id] ?? [],
+    recording: (id) => (hasSound ? `/demo/${id}.mp3` : null),
+    text: async (id) => {
+      if (!english[id]) throw new Error("This story has not been translated yet.");
+      return english[id];
+    },
+    readAloud: (id) => (hasSound ? `/demo/${id}-en.mp3` : null),
   };
 }
 
@@ -123,10 +137,11 @@ function usePlayer(onLight: (people: Set<string>) => void) {
 
 type Player = ReturnType<typeof usePlayer>;
 
-function PlayButton({ id, player, onPlay, children }: { id: string; player: Player; onPlay: () => void; children: string }) {
+function PlayButton({ id, player, url, moment, children }: { id: string; player: Player; url: string | null; moment?: Moment; children: string }) {
+  if (!url) return null;
   const mine = player.playing?.key === id ? player.playing.state : null;
   return (
-    <button className="button plain small" onClick={mine ? player.stop : onPlay}>
+    <button className="button plain small" onClick={mine ? player.stop : () => void player.play(id, url, moment)}>
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14">
         {mine ? <path d="M2 2h10v10H2z" /> : <path d="M2 1l11 6-11 6z" />}
       </svg>
@@ -180,11 +195,11 @@ function StoryCard({ moment, teller, source, player, readIn }: { moment: Moment;
         <p lang={language}>{texts[language] ?? (error || "Translating…")}</p>
       )}
       <div className="buttons">
-        <PlayButton id={voice} player={player} onPlay={() => void player.play(voice, source.recording(moment.clip_id), moment)}>
+        <PlayButton id={voice} player={player} url={source.recording(moment.clip_id)} moment={moment}>
           {`Hear ${teller}`}
         </PlayButton>
         {!isOriginal && texts[language] && (
-          <PlayButton id={reader} player={player} onPlay={() => void player.play(reader, source.readAloud(moment.id, language as Language))}>
+          <PlayButton id={reader} player={player} url={source.readAloud(moment.id, language as Language)}>
             Read aloud
           </PlayButton>
         )}
@@ -283,7 +298,7 @@ export function PersonPanel({ person, tree, relation, viewer, source, readIn, on
           {said.map((m) => (
             <div key={m.id} className="quote">
               {player.playing?.key === m.id ? <Spoken moment={m} at={player.playing.word} /> : <p lang={m.language}>{m.text}</p>}
-              <PlayButton id={m.id} player={player} onPlay={() => void player.play(m.id, source.recording(m.clip_id), m)}>
+              <PlayButton id={m.id} player={player} url={source.recording(m.clip_id)} moment={m}>
                 {`Hear ${nameOf(m.teller)}`}
               </PlayButton>
             </div>
