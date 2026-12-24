@@ -114,7 +114,8 @@ export async function understand(heard: Heard): Promise<CheckedChanges> {
     );
     // A failed second try must not lose what the first one got right.
     const second = await read().catch(() => null);
-    if (second && second.changes.length >= result.changes.length) result = second;
+    const facts = (r: CheckedChanges) => r.changes.filter((c) => c.op !== "add_person" && c.op !== "add_story").length;
+    if (second && second.problems.length <= result.problems.length && facts(second) >= facts(result)) result = second;
   }
 
   const long = (ref: string) => toLong.get(ref) ?? ref;

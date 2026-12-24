@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
 import { quotedIn } from "./names";
-import { RELATION_WORDS } from "./words";
+import { genderOf, RELATION_WORDS } from "./words";
 
 /** The change list the language model returns after reading one piece of speech. */
 const evidence = z.string().min(1).max(600);
@@ -150,11 +150,28 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
   const temps = new Set<string>();
   for (const { change } of wellFormed) if (change.op === "add_person") temps.add(change.temp_id);
 
+  const added = new Map(wellFormed.flatMap(({ change: c }) => (c.op === "add_person" ? [[c.temp_id, c] as const] : [])));
+  const related = new Set(wellFormed.flatMap(({ change: c }) => (c.op === "add_relation" || c.op === "add_link" ? refsOf(c) : [])));
+  for (const { change: c, at } of wellFormed) {
+    if (c.op === "add_person" && !related.has(c.temp_id)) {
+      problems.push(`${at}: nothing says how "${c.name}" is related to anyone. Add the relation if it was said, or leave this out if it is not a person's name.`);
+    }
+  }
+
   const changes = wellFormed
     .filter(({ change, at }) => {
       if (change.op === "add_person" && ctx.known.has(change.temp_id)) {
         problems.push(`${at}: temp_id "${change.temp_id}" is already a person on the tree.`);
         return false;
+      }
+      const person = change.op === "add_relation" ? added.get(change.person) : undefined;
+      if (change.op === "add_relation" && person?.gender && genderOf(change.word) && genderOf(change.word) !== person.gender) {
+        const others = wellFormed.some(({ change: c }) => c !== change && c.op === "add_relation" && c.person === change.person);
+        // With nothing else to go on, the word that was said beats the model's guess at a gender.
+        if (others) {
+          problems.push(`${at}: "${person.name}" cannot be a ${change.word}. Check who is whose ${change.word}.`);
+          return false;
+        }
       }
       const missing = refsOf(change).find((r) => !temps.has(r) && !ctx.known.has(r));
       if (missing) problems.push(`${at}: there is no person "${missing}".`);

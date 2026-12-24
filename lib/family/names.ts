@@ -36,7 +36,7 @@ export function quotedIn(quote: string, text: string): boolean {
 }
 
 /**
- * The model sometimes drops the last vowel when it writes a Hindi name in English: किरण as "Kirn".
+ * The model sometimes gets the last vowel wrong when it writes a Hindi name in English: किरण as "Kirn" or "Kirun".
  * Two plain consonants at the end of a Devanagari word always have an "a" between them.
  */
 export function fixLatin(native: string, latin: string): string {
@@ -46,6 +46,7 @@ export function fixLatin(native: string, latin: string): string {
     .map((word, i) => {
       if (!/(?<!्)[क-ह]़?[क-ह]़?$/u.test(natives[i]!)) return word;
       const [, start, last] = /^(.*?)((?:[bcdgjkpst]h|[a-z])?)$/i.exec(word)!;
+      if (/[iu]$/i.test(start!) && /^[^aeiouy]/i.test(last!)) return `${start!.slice(0, -1)}a${last}`;
       return /[bcdfghjklmnpqrstvwxz]$/i.test(start!) && /^[^aeiouy]/i.test(last!) ? `${start}a${last}` : word;
     })
     .join(" ");

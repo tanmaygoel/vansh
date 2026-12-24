@@ -4,6 +4,8 @@ import { fixLatin } from "@/lib/family/names";
 it.each([
   ["किरण", "Kirn", "Kiran"],
   ["किरण", "Kiran", "Kiran"],
+  ["किरण", "Kirun", "Kiran"],
+  ["सुनील", "Sunil", "Sunil"],
   ["सुरज", "Surj", "Suraj"],
   ["यश", "Yash", "Yash"],
   ["कमला", "Kamla", "Kamla"],

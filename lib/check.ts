@@ -23,6 +23,8 @@ const EXPECTED: [said: string, relations: string[]][] = [
   ["दादाजी हरिनारायण गाँव में वैद्य थे, दादी शांति बहुत अच्छा गाती थीं।", ["Mohan dada Harinarayan", "Mohan dadi Shanti"]],
   ["बुआ किरण की शादी आगरा में हुई, फूफाजी महेश रेलवे में थे।", ["Mohan bua Kiran", "Mohan phupha Mahesh"]],
   ["My younger sister Neela lives in Pune, her husband is Arjun.", ["Mohan chhoti_behen Neela", "Mohan behnoi Arjun"]],
+  ["मेरे चचेरे भाई अनिल दिल्ली में वकील हैं।", ["Mohan chachera_bhai Anil"]],
+  ["मेरे साले विवेक और साली रीना दोनों पुणे में रहते हैं।", ["Mohan saala Vivek", "Mohan saali Reena"]],
   ["उस ज़माने में बारिश बहुत होती थी, और सब लोग छत पर सोते थे।", []],
 ];
 

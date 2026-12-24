@@ -127,3 +127,24 @@ describe("what the model writes", () => {
     expect(parentLinkProblem("उनकी बेटी लता")).toBeNull();
   });
 });
+
+describe("people and relations that do not fit", () => {
+  const said = "बुआ किरण की शादी आगरा में हुई, फूफाजी महेश रेलवे में थे।";
+  const add = (temp_id: string, name: string, gender: string) => ({ op: "add_person", temp_id, name, name_latin: name, gender, evidence: name });
+  const read = (changes: unknown[]) =>
+    checkChanges({ changes }, { transcript: said, recent: [], wordCount: 12, known: new Set(["e1"]), teller: "e1" });
+  const phupha = { op: "add_relation", person: "p2", word: "phupha", of: "e1", evidence: "फूफाजी महेश" };
+
+  it("refuses a man as a wife when his real relation was said", () => {
+    const { changes, problems } = read([add("p1", "किरण", "f"), add("p2", "महेश", "m"), phupha,
+      { op: "add_relation", person: "p2", word: "patni", of: "p1", evidence: "किरण की शादी" },
+      { op: "add_relation", person: "p1", word: "bua", of: "e1", evidence: "बुआ किरण" }]);
+    expect(changes).toHaveLength(4);
+    expect(problems).toEqual([expect.stringContaining("cannot be a patni")]);
+  });
+
+  it("asks the model again about a name with no relation", () => {
+    const { problems } = read([add("p2", "महेश", "m"), phupha, add("p3", "रेलवे", "m")]);
+    expect(problems).toEqual([expect.stringContaining('"रेलवे"')]);
+  });
+});

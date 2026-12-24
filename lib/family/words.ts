@@ -94,5 +94,11 @@ export const RELATION_STEPS = {
   samdhan: [{ to: "child" }, { to: "spouse" }, mother],
 } satisfies Record<string, Step[]>;
 
+/** The gender a relation word gives the person it names. */
+export function genderOf(word: RelationWord): Gender | undefined {
+  const last: Step = RELATION_STEPS[word].at(-1)!;
+  return last.to === "father" ? "m" : last.to === "mother" ? "f" : "gender" in last ? last.gender : undefined;
+}
+
 export type RelationWord = keyof typeof RELATION_STEPS;
 export const RELATION_WORDS = Object.keys(RELATION_STEPS) as [RelationWord, ...RelationWord[]];
