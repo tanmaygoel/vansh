@@ -35,19 +35,61 @@ export function quotedIn(quote: string, text: string): boolean {
   return q.length > 0 && ` ${normalise(text)} `.includes(` ${q} `);
 }
 
+const pairs = (list: string) => new Map(list.split(" ").map((p) => p.split(":") as [string, string]));
+const CONSONANTS = pairs(
+  "क:k ख:kh ग:g घ:gh ङ:n च:ch छ:chh ज:j झ:jh ञ:n ट:t ठ:th ड:d ढ:dh ण:n त:t थ:th द:d ध:dh न:n प:p फ:ph ब:b भ:bh म:m य:y र:r ल:l ळ:l व:v श:sh ष:sh स:s ह:h",
+);
+const VOWELS = pairs("अ:a आ:a इ:i ई:i उ:u ऊ:u ऋ:ri ए:e ऐ:ai ओ:o औ:au ऑ:o ा:a ि:i ी:i ु:u ू:u ृ:ri े:e ै:ai ो:o ौ:au ॉ:o ॅ:e");
+const DOTTED = pairs("ज:z फ:f ड:d ढ:dh क:q ख:kh ग:g");
+
+/** Writes one Hindi word in English letters by rule. Null when it holds anything other than Devanagari letters. */
+function romanise(word: string): string | null {
+  const letters = [...word.normalize("NFD").replace(/ज्ञ/g, "ग्य")];
+  const parts: { text: string; vowel: boolean; silent?: boolean }[] = [];
+  for (const [i, c] of letters.entries()) {
+    const [next, dotted] = letters[i + 1] === "़" ? [letters[i + 2], true] : [letters[i + 1], false];
+    if (CONSONANTS.has(c)) {
+      parts.push({ text: (dotted && DOTTED.get(c)) || CONSONANTS.get(c)!, vowel: false });
+      // A plain consonant carries an unwritten "a".
+      if (next !== "्" && !(next && VOWELS.has(next) && !/[अ-औ]/.test(next))) parts.push({ text: "a", vowel: true, silent: true });
+    } else if (VOWELS.has(c)) parts.push({ text: VOWELS.get(c)!, vowel: true });
+    else if ("ंँ".includes(c)) parts.push({ text: "n", vowel: false });
+    else if (!"़्ः".includes(c)) return null;
+  }
+  // The unwritten "a" is dropped at the end of a word, and between a vowel-consonant and a consonant-vowel.
+  for (let i = parts.length - 1; i > 1; i--) {
+    const isEnd = i === parts.length - 1;
+    const between = parts[i - 2]!.vowel && !parts[i + 1]?.vowel && parts[i + 2]?.vowel;
+    if (parts[i]!.silent && (isEnd ? i > 2 && parts[i - 2]!.vowel : between)) parts.splice(i, 1);
+  }
+  const text = parts.map((p) => p.text).join("");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The consonants of a name, ignoring differences that are only a matter of taste, such as Laxmi and Lakshmi. */
+const skeleton = (latin: string) =>
+  latin
+    .toLowerCase()
+    .replace(/x/g, "ks").replace(/ph/g, "f").replace(/w/g, "v").replace(/z/g, "j").replace(/q|c(?!h)/g, "k").replace(/ee/g, "i")
+    .replace(/(?!^)[aeiouyh]/g, "")
+    .replace(/(.)\1+/g, "$1");
+
 /**
- * The model sometimes gets the last vowel wrong when it writes a Hindi name in English: किरण as "Kirn" or "Kirun".
- * Two plain consonants at the end of a Devanagari word always have an "a" between them.
+ * The model sometimes writes a different name in English: किरण as "Kirn", हरिनारायण as "Harinath".
+ * Its spelling is kept when it has the right consonants, and replaced by a rule-made one when it does not.
  */
 export function fixLatin(native: string, latin: string): string {
   const [natives, latins] = [native.trim().split(/\s+/), latin.trim().split(/\s+/)];
-  if (natives.length !== latins.length) return latin.trim();
+  const ruled = natives.map(romanise);
+  if (ruled.includes(null)) return latin.trim();
+  if (natives.length !== latins.length) return ruled.join(" ");
   return latins
     .map((word, i) => {
-      if (!/(?<!्)[क-ह]़?[क-ह]़?$/u.test(natives[i]!)) return word;
-      const [, start, last] = /^(.*?)((?:[bcdgjkpst]h|[a-z])?)$/i.exec(word)!;
-      if (/[iu]$/i.test(start!) && /^[^aeiouy]/i.test(last!)) return `${start!.slice(0, -1)}a${last}`;
-      return /[bcdfghjklmnpqrstvwxz]$/i.test(start!) && /^[^aeiouy]/i.test(last!) ? `${start}a${last}` : word;
+      const rule = ruled[i]!;
+      if (skeleton(word) !== skeleton(rule)) return rule;
+      // Two plain consonants at the end of the word have an "a" between them: not "Kirn", not "Kirun".
+      const plainEnd = /(?<!्)[क-ह]़?[क-ह]़?$/u.test(natives[i]!);
+      return plainEnd && !/[aeo](?:[bcdgjkpst]h|[bcdfghjklmnpqrstvwxyz])$/i.test(word) ? rule : word;
     })
     .join(" ");
 }
