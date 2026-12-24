@@ -15,8 +15,10 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - Tap a person to hear the real recording. Each word is marked as it is spoken, and people light up on the tree when they are named. Stories can be read and heard in Hindi or English
 - Short follow-up questions, spoken aloud, chosen from what the tree is missing
 - Anything unclear is asked back to the speaker and not saved
-
-Coming before 30 December: links that relatives can answer, and a printed book.
+- A link for each relative that opens like a phone call: answer, hear one question, and talk. No account (`app/call/`)
+- WhatsApp voice notes and other recordings, added as if they had been said on the page
+- A tick on everyone a relative has checked. What the AI heard can be corrected or removed
+- A printed book and a tree poster as PDFs, written from any reader's side. Each QR code opens one story in the voice that told it, and nothing else of the family (`lib/book/`, `app/listen/`)
 
 ## How Sarvam is used
 
@@ -52,5 +54,6 @@ npm run check:sarvam    # one real round trip through each Sarvam model
 ## Privacy
 
 - The home page shows an invented family. No real person is described in this repository.
-- A real family opens only with its secret link. The database stores a hash of the link, not the link.
+- A real family opens only with its secret link, or with a link made for one relative. The database stores a hash of each link, not the link.
+- A QR code in a printed book opens one story. Whoever holds the book can hear it.
 - Recording starts only after the speaker agrees. Recordings stay in private storage and are sent to Sarvam to be transcribed.

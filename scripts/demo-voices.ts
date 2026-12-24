@@ -56,7 +56,7 @@ await Promise.all(
         ),
       );
       const source = forTranslation(text, people, "en-IN");
-      const english = parse<string>(await once(`${id}-en.json`, [source, "en-IN", "105b"], async () => json(await translateStory(source, "hi-IN", "en-IN"))));
+      const english = parse<string>(await once(`${id}-en.json`, [source, "en-IN", "105b checked"], async () => json(await translateStory(source, "hi-IN", "en-IN"))));
       const read = await once(`${id}-en.mp3`, [english, READER], async () => buffer(await speak(english, "en-IN", READER)));
       writeFileSync(`public/demo/${id}.mp3`, new Uint8Array(sound));
       writeFileSync(`public/demo/${id}-en.mp3`, new Uint8Array(read));

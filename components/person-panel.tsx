@@ -5,6 +5,8 @@ import type { DemoStories } from "@/lib/demo-voices";
 import type { Moment } from "@/lib/family/moments";
 import { displayName, nativeName, type Person, type Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
+import { post } from "@/lib/post";
+import { CheckPerson } from "./check-person";
 
 export interface StorySource {
   moments(personId: string): Promise<Moment[]>;
@@ -12,6 +14,9 @@ export interface StorySource {
   recording(clipId: string): string | null;
   text(storyId: string, language: Language): Promise<string>;
   readAloud(storyId: string, language: Language): string | null;
+  /** Left out where nothing can be changed, such as the demo. */
+  save?(personId: string, facts: object): Promise<Tree>;
+  remove?(personId: string): Promise<Tree>;
 }
 
 async function get<T>(url: string): Promise<T> {
@@ -29,6 +34,8 @@ export function familySource(token: string): StorySource {
     recording: (id) => `${api}/clips/${id}/audio`,
     text: async (id, language) => (await get<{ text: string }>(`${api}/stories/${id}/${language}`)).text,
     readAloud: (id, language) => `${api}/stories/${id}/${language}/audio`,
+    save: async (id, facts) => (await post<{ tree: Tree }>(`${api}/people/${id}`, facts, "PUT")).tree,
+    remove: async (id) => (await post<{ tree: Tree }>(`${api}/people/${id}`, undefined, "DELETE")).tree,
   };
 }
 
@@ -230,11 +237,12 @@ interface Props {
   source: StorySource;
   readIn: Language;
   onLight: (people: Set<string>) => void;
+  onTree?: (tree: Tree) => void;
   onView: () => void;
   onClose: () => void;
 }
 
-export function PersonPanel({ person, tree, relation, viewer, source, readIn, onLight, onView, onClose }: Props) {
+export function PersonPanel({ person, tree, relation, viewer, source, readIn, onLight, onTree, onView, onClose }: Props) {
   const [moments, setMoments] = useState<Moment[]>();
   const [error, setError] = useState("");
   const player = usePlayer(onLight);
@@ -284,6 +292,7 @@ export function PersonPanel({ person, tree, relation, viewer, source, readIn, on
           ×
         </button>
       </header>
+      <CheckPerson person={person} source={source} onTree={onTree} onRemoved={onClose} />
       {(error || player.error) && (
         <p className="error" role="alert">
           {error || player.error}

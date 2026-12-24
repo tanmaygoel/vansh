@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Change } from "@/lib/family/changes";
 import { applyChanges } from "@/lib/family/apply";
+import { holdsTreeTogether } from "@/lib/family/remove";
 import { memoryStore } from "@/lib/store/memory";
 import { postgresStore, type Files } from "@/lib/store/postgres";
 import type { Clip, Store } from "@/lib/store/types";
@@ -131,6 +132,35 @@ describe.each([
     expect(await db.clipTexts(family.id, [c.id])).toEqual([
       { id: c.id, transcript: c.transcript, words: c.words, language: "hi-IN", teller_person: me.id },
     ]);
+  });
+
+  it("keeps what a relative corrected, and marks the person as checked", async () => {
+    const { family, say } = await begin();
+    await say("mama", "Vinod");
+    const id = named(await db.tree(family.id), "Vinod").id;
+    expect(await db.confirmPerson(family.id, id, { names: { latin: "Binod" }, place: "Agra", birth_year: 1950, death_year: null })).toBe(true);
+    expect(named(await db.tree(family.id), "Binod")).toMatchObject({ id, confirmed: true, place: "Agra", birth_year: 1950 });
+    expect(await db.confirmPerson(randomUUID(), id, { names: { latin: "X" }, place: null, birth_year: null, death_year: null })).toBe(false);
+  });
+
+  it("removes a person, and leaves an unnamed box where others need one", async () => {
+    const { family, me, say } = await begin();
+    await say("mama", "Vinod");
+    const before = await db.tree(family.id);
+    const mama = named(before, "Vinod").id;
+    expect(holdsTreeTogether(before, mama)).toBe(false);
+    await db.removePerson(family.id, mama, false);
+    const after = await db.tree(family.id);
+    expect(after.people.some((p) => p.id === mama)).toBe(false);
+    expect(after.links.some((l) => l.from_person === mama || l.to_person === mama)).toBe(false);
+    await say("maa", "Pushpa");
+    const tree = await db.tree(family.id);
+    const mother = named(tree, "Pushpa").id;
+    expect(holdsTreeTogether(tree, mother)).toBe(true);
+    await db.removePerson(family.id, mother, true);
+    expect((await db.tree(family.id)).people.find((p) => p.id === mother)).toMatchObject({ is_placeholder: true, names: {}, confirmed: false });
+    expect(await db.hasSpoken(family.id, me.id)).toBe(true);
+    expect(await db.hasSpoken(family.id, mother)).toBe(false);
   });
 
   it("asks an invited relative their question first, and knows when they answered", async () => {

@@ -97,6 +97,9 @@ export const DEMO_CLIPS: DemoClip[] = [
   },
 ];
 
+/** People that a relative has looked at and said are right. */
+const CHECKED = new Set(["Harinarayan", "Shanti", "Kailash", "Pushpa", "Sudha", "Neela", "Tara"]);
+
 const root: Person = {
   id: DEMO_ROOT,
   names: { latin: ROOT, native: "मोहन" },
@@ -131,6 +134,7 @@ export function demoFamily(): { tree: Tree; stories: Story[]; tellers: Map<strin
     tree = plan.tree;
     stories.push(...plan.save.stories.map((s) => ({ ...s, id: clip.id })));
   }
+  for (const p of tree.people) p.confirmed ||= CHECKED.has(p.names.latin ?? "");
   return { tree, stories, tellers };
 }
 

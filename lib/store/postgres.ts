@@ -1,7 +1,7 @@
 import "server-only";
 import type { ClipText } from "@/lib/family/moments";
 import type { Story, Tree } from "@/lib/family/types";
-import type { AskedQuestion, Clip, Family, Invite, Session, Store } from "./types";
+import type { AskedQuestion, Clip, Facts, Family, Invite, Session, Store } from "./types";
 
 /** Runs one parameterised query. Neon in the app, an in-process Postgres in the tests. */
 export type Query = (text: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -36,7 +36,7 @@ export function postgresStore(query: Query, files: Files): Store {
         teller.gender,
       ))!;
     },
-    familyByToken: (hash) => 
+    familyByToken: (hash) =>
       one<Family>(
         `select id, name, languages from families
          where token_hash = $1 or id = (select family_id from invites where token_hash = $1)`,
@@ -58,6 +58,31 @@ export function postgresStore(query: Query, files: Files): Store {
       const bare = <T extends object>(rows: T[]) => rows.map(({ seq: _, ...r }: T & { seq?: number }) => r as unknown as T);
       return { people: bare(people), links: bare(links), orders: bare(orders) };
     },
+    async confirmPerson(familyId, id, f: Facts) {
+      return !!(await one(
+        `update people set names = $3::jsonb, place = $4, birth_year = $5, death_year = $6, confirmed = true
+         where family_id = $1 and id = $2 and not is_placeholder returning id`,
+        familyId,
+        id,
+        JSON.stringify(f.names),
+        f.place,
+        f.birth_year,
+        f.death_year,
+      ));
+    },
+    async removePerson(familyId, id, keepPlace) {
+      await query(
+        `with s as (update stories set people = array_remove(people, $2::uuid) where family_id = $1 and $2::uuid = any (people))
+         ${
+           keepPlace
+             ? `update people set names = '{}', nicknames = '{}', living = null, place = null, birth_year = null, death_year = null,
+                  is_placeholder = true, confirmed = false, clip_id = null, evidence = null`
+             : "delete from people"
+         } where family_id = $1 and id = $2::uuid`,
+        [familyId, id],
+      );
+    },
+    hasSpoken: async (familyId, id) => !!(await one("select id from sessions where family_id = $1 and teller_person = $2 limit 1", familyId, id)),
     stories: (id) =>
       all<Story>("select id, text, language, people, clip_id, start_ms, end_ms from stories where family_id = $1 order by seq", id),
     listenCodes: async (id) =>

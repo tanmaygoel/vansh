@@ -53,7 +53,7 @@ export function Call({ token, family, person, question: first, language, initial
         <button className="button plain" onClick={() => setStage("ringing")}>
           Say something more
         </button>
-        <FamilyTree tree={tree} rootId={person.id} fresh={new Set(added.map((p) => p.id))} source={source} startIn={language === "en-IN" ? "english" : "hindi"} />
+        <FamilyTree tree={tree} rootId={person.id} fresh={new Set(added.map((p) => p.id))} source={source} onTree={setTree} startIn={language === "en-IN" ? "english" : "hindi"} />
       </main>
     );
   }

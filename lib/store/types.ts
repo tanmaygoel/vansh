@@ -16,6 +16,8 @@ export interface Session {
   language: Language;
 }
 
+export type Facts = Pick<Person, "names" | "place" | "birth_year" | "death_year">;
+
 export type SessionKind = "conversation" | "link_answer" | "upload";
 
 export interface Invite {
@@ -50,6 +52,12 @@ export interface Store {
   /** Opens with the family link, or with a link made for one relative. */
   familyByToken(tokenHash: string): Promise<Family | null>;
   tree(familyId: string): Promise<Tree>;
+  /** Saves what a relative checked or corrected, and marks the person as confirmed. */
+  confirmPerson(familyId: string, id: string, facts: Facts): Promise<boolean>;
+  /** Takes a person off the tree. With `keepPlace`, an unnamed box stays where they were. Recordings are kept. */
+  removePerson(familyId: string, id: string, keepPlace: boolean): Promise<void>;
+  /** True when the person has recorded something here, or was given a link. */
+  hasSpoken(familyId: string, id: string): Promise<boolean>;
   stories(familyId: string): Promise<Story[]>;
   story(familyId: string, id: string): Promise<(Story & { translations: Record<string, string> }) | null>;
   saveTranslation(familyId: string, storyId: string, language: Language, text: string): Promise<void>;

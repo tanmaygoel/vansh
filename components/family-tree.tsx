@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { relationsFrom, type Relation } from "@/lib/family/relations";
 import { displayName, type Tree } from "@/lib/family/types";
 import { PersonPanel, type StorySource } from "./person-panel";
+import { Tick } from "./check-person";
 import { TreeView, type Label } from "./tree-view";
 
 const guessed = (r: Relation, text: string) => (r.certain || / (ya|or|या) /.test(text) ? text : `${text} ?`);
@@ -27,9 +28,11 @@ interface Props {
   startIn: Shown;
   /** Where stories and recordings come from. Without it, people cannot be opened. */
   source?: StorySource;
+  /** Called when a relative has corrected something. */
+  onTree?: (tree: Tree) => void;
 }
 
-export function FamilyTree({ tree, rootId, fresh, startIn, source }: Props) {
+export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Props) {
   const [chosen, setChosen] = useState<string>();
   const [shown, setShown] = useState<Shown>(startIn);
   const named = tree.people.filter((p) => !p.is_placeholder);
@@ -92,6 +95,11 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source }: Props) {
           </label>
         </div>
       )}
+      {named.length > 1 && (
+        <p className="checked soft">
+          <Tick /> Checked by the family: {named.filter((p) => p.confirmed).length} of {named.length}. The rest is what the AI heard.
+        </p>
+      )}
       <TreeView tree={tree} rootId={rootId} fresh={fresh} labels={labels} viewerId={viewerId} lit={lit} openId={openId} onOpen={source && setOpenId} />
       {open && source && (
         <PersonPanel
@@ -102,6 +110,7 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source }: Props) {
           viewer={named.find((p) => p.id === viewerId)}
           source={source}
           readIn={shown === "english" ? "en-IN" : "hi-IN"}
+          onTree={onTree}
           onLight={setLit}
           onView={() => setChosen(open.id)}
           onClose={() => setOpenId(undefined)}

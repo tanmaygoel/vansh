@@ -1,10 +1,10 @@
-/** Posts JSON or a form and returns the reply, or throws a message fit to show. */
-export async function post<T>(url: string, body?: object | FormData): Promise<T> {
+/** Sends JSON or a form and returns the reply, or throws a message fit to show. */
+export async function post<T>(url: string, body?: object | FormData, method: "POST" | "PUT" | "DELETE" = "POST"): Promise<T> {
   const isForm = body instanceof FormData;
   let res: Response;
   try {
     res = await fetch(url, {
-      method: "POST",
+      method,
       headers: body && !isForm ? { "Content-Type": "application/json" } : undefined,
       body: isForm ? body : body && JSON.stringify(body),
     });

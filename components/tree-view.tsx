@@ -87,8 +87,9 @@ export function TreeView({ tree, rootId, fresh = NOBODY, labels, viewerId, lit =
           const kind = [p.is_placeholder && "unnamed", fresh.has(p.id) && "fresh", p.id === viewerId && "viewer", lit.has(p.id) && "lit", p.id === openId && "open"].filter(Boolean).join(" ");
           return (
             <g key={p.id} data-id={p.id} className={`node ${kind}`} style={{ transform: `translate(${x}px, ${y}px)` }} {...(!p.is_placeholder && opens(p.id))}>
-              <title>{p.is_placeholder ? "Not named yet" : displayName(p)}</title>
+              <title>{p.is_placeholder ? "Not named yet" : `${displayName(p)}${p.confirmed ? ", checked by the family" : ""}`}</title>
               <rect x={-NODE.width / 2} y={-NODE.height / 2} width={NODE.width} height={NODE.height} rx={10} />
+              {p.confirmed && <path className="tick" d={`M${NODE.width / 2 - 20} ${-NODE.height / 2 + 14}l4 4 7-8`} />}
               {lines.map((l, i) => {
                 y0 += LINE_HEIGHT[l.kind];
                 return (

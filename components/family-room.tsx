@@ -73,7 +73,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
           </p>
         </div>
       )}
-      <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} startIn={language === "en-IN" ? "english" : "hindi"} />
+      <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} onTree={show} startIn={language === "en-IN" ? "english" : "hindi"} />
     </main>
   );
 }

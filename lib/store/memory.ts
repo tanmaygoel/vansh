@@ -35,6 +35,27 @@ export function memoryStore(): Store {
     async tree(id) {
       return structuredClone(trees.get(id) ?? { people: [], links: [], orders: [] });
     },
+    async confirmPerson(familyId, id, facts) {
+      const p = trees.get(familyId)?.people.find((x) => x.id === id && !x.is_placeholder);
+      if (p) Object.assign(p, facts, { confirmed: true });
+      return !!p;
+    },
+    async removePerson(familyId, id, keepPlace) {
+      const tree = trees.get(familyId)!;
+      for (const s of stories.get(familyId)!) s.people = s.people.filter((p) => p !== id);
+      if (keepPlace) {
+        const empty = { names: {}, nicknames: [], living: null, place: null, birth_year: null, death_year: null, is_placeholder: true, confirmed: false, clip_id: null, evidence: null };
+        Object.assign(tree.people.find((p) => p.id === id)!, empty);
+        return;
+      }
+      tree.people = tree.people.filter((p) => p.id !== id);
+      tree.links = tree.links.filter((l) => l.from_person !== id && l.to_person !== id);
+      tree.orders = tree.orders.filter((o) => o.older !== id && o.younger !== id);
+      for (const [key, i] of invites) if (i.person === id) invites.delete(key);
+    },
+    async hasSpoken(familyId, id) {
+      return [...sessions.values()].some((s) => s.family_id === familyId && s.teller_person === id);
+    },
     async stories(id) {
       return structuredClone(stories.get(id) ?? []);
     },

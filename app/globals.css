@@ -88,6 +88,10 @@ input, select, textarea {
   .node.fresh { animation: arrive .6s ease; }
   @keyframes arrive { from { opacity: 0; } }
 }
+.tree path.tick, .checked path { fill: none; stroke: #2f7d4f; stroke-width: 2.5; stroke-linejoin: round; }
+.checked { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; }
+.check-person { display: grid; gap: .75rem; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .waiting { display: flex; flex-wrap: wrap; gap: .25rem .75rem; justify-content: center; padding-top: 1rem; }
 
 .talk { display: grid; gap: 1rem; max-width: 36rem; }
