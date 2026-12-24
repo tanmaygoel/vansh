@@ -304,12 +304,19 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
 
   const setFacts = (d: Draft, id: string, c: Extract<Change, { op: "add_person" | "update_person" }>) => {
     const p = d.get(id);
-    if (c.gender) d.setGender(id, c.gender);
     p.nicknames = [...new Set([...p.nicknames, ...(c.nicknames ?? [])])];
     p.living = c.living ?? p.living;
     p.place = c.place ?? p.place;
     p.birth_year = c.birth_year ?? p.birth_year;
     p.death_year = c.death_year ?? p.death_year;
+  };
+
+  // The model's idea of someone's gender is a guess from the name. A relation word such as bua is
+  // what the speaker said, so the guess is used only where no word has settled it.
+  const guessed = new Map<string, Gender>();
+  const useGuess = (d: Draft, id: string) => {
+    const p = d.get(id);
+    p.gender ??= guessed.get(id) ?? null;
   };
 
   // People first, so that the order of the list does not matter.
@@ -323,10 +330,13 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
       const person = same.length === 1 ? same[0]! : d.add({ names });
       setFacts(d, person.id, c);
       ids.set(c.temp_id, person.id);
+      if (c.gender) guessed.set(person.id, c.gender);
     });
   }
 
-  for (const c of changes) {
+  // Closer relations next: "phupha Mahesh" can only be tied to bua Kiran once she is on the tree.
+  const distance = (c: Change) => (c.op === "add_relation" ? RELATION_STEPS[c.word].length : 0);
+  for (const c of changes.toSorted((a, b) => distance(a) - distance(b))) {
     if (c.op === "add_person") continue;
     if (c.op === "add_story") {
       const start = ctx.words[c.evidence_start_word]?.start;
@@ -345,10 +355,13 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     attempt(c.evidence, (d) => {
       switch (c.op) {
         case "update_person":
+          if (c.gender) d.setGender(idOf(c.person), c.gender);
           return setFacts(d, idOf(c.person), c);
         case "set_order":
           return d.addOrder(idOf(c.older), idOf(c.younger));
         case "add_link":
+          useGuess(d, idOf(c.from));
+          useGuess(d, idOf(c.to));
           return c.type === "parent_of" ? d.addParent(idOf(c.from), idOf(c.to)) : d.addSpouse(idOf(c.from), idOf(c.to));
         case "add_relation": {
           const steps: Step[] = RELATION_STEPS[c.word];
@@ -360,6 +373,8 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
       }
     });
   }
+
+  for (const id of guessed.keys()) useGuess(draft, id);
 
   for (const u of unsure) questions.push({ text: u.question, about: u.about ? (ids.get(u.about) ?? null) : null });
 

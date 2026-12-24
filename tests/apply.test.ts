@@ -91,6 +91,19 @@ describe("applyChanges", () => {
     expect(questions).toHaveLength(1);
   });
 
+  it("believes the relation word over a gender guessed from the name", () => {
+    const { tree, questions } = apply(teller(), [add("p1", "Kiran", { gender: "m" }), relate("p1", "bua")]);
+    expect(questions).toEqual([]);
+    expect(named(tree, "Kiran").gender).toBe("f");
+  });
+
+  it("marries a bua and phupha whichever is listed first", () => {
+    const { tree } = apply(teller(), [add("p1", "Mahesh"), add("p2", "Kiran"), relate("p1", "phupha"), relate("p2", "bua")]);
+    expect(tree.links.filter((l) => l.type === "spouse_of")).toMatchObject([
+      { from_person: named(tree, "Kiran").id, to_person: named(tree, "Mahesh").id },
+    ]);
+  });
+
   it("follows a chain that starts from another relative", () => {
     const { tree } = apply(say(teller(), "mama", "Vinod").tree, [add("p1", "Asha"), add("p2", "Vinod"), relate("p1", "patni", "p2")]);
     expect(tree.links.find((l) => l.type === "spouse_of")).toMatchObject({ from_person: named(tree, "Vinod").id });

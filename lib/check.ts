@@ -102,7 +102,7 @@ export async function checkEverything(): Promise<Step[]> {
         const wrong = relations.filter((r) => !holds(made.tree, r));
         const named = made.tree.people.filter((p) => !p.is_placeholder).length - 1;
         if (named !== relations.length) wrong.push(`${named} people named`);
-        return wrong.length ? `${said} → ${wrong.join(", ")} [${[...checked.problems, ...made.problems].join(" ")}]` : null;
+        return wrong.length ? `${said} → ${wrong.join(", ")} [${[...checked.problems, ...made.problems, ...made.questions.map((q) => q.text), JSON.stringify(checked.changes)].join(" ")}]` : null;
       }),
     );
     const failed = results.filter((r) => r !== null);
