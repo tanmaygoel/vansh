@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { DEMO_ROOT, demoTree } from "./demo";
+import { DEMO_CLIPS, DEMO_ROOT, demoTree } from "./demo";
 import { applyChanges } from "./family/apply";
 import type { Change } from "./family/changes";
 import { findGaps } from "./family/gaps";
@@ -192,6 +192,14 @@ export async function checkEverything(): Promise<Step[]> {
     const english = await translateStory(forTranslation(said, known.people, "en-IN"), "hi-IN", "en-IN");
     if (!/Kiran/.test(english) || !/Chacha Ramesh/i.test(english) || !/(father|pitaji|papa).*Dada/i.test(english)) throw new Error(english);
     return [null, english];
+  });
+
+  await run("Translation compare", async () => {
+    const demo = demoTree().people;
+    const said = DEMO_CLIPS.find((c) => c.id === "pickle")!.text;
+    const older = said.replace("पकड़ा हर बार अनिल ही जाता था, मैं कभी नहीं।", "लेकिन पकड़ा हमेशा अनिल जाता था।");
+    const out = await Promise.all([translateStory(forTranslation(said, demo, "en-IN"), "hi-IN", "en-IN", true), translateStory(said, "hi-IN", "en-IN", true), translateStory(forTranslation(older, demo, "en-IN"), "hi-IN", "en-IN", true)]);
+    return [null, out.map((t, i) => `[${i}] ${t}`).join(" ### ")];
   });
 
   const audio = await run("Bulbul v4 Flash speaks", async () => {

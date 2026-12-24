@@ -15,10 +15,11 @@ Reply with the corrected translation only, the whole of it. If nothing is wrong,
  * Sarvam 105B, because it reads the whole story. On the demo family, Mayura and Sarvam Translate
  * went sentence by sentence and changed who did what: "I met Sudha on a bus" became "a stranger at first sight".
  */
-export async function translateStory(text: string, from: Language, to: Language): Promise<string> {
+export async function translateStory(text: string, from: Language, to: Language, steps = false): Promise<string> {
   const ask = async (system: string, content: string) =>
     (await chat([{ role: "system", content: system }, { role: "user", content }], { maxTokens: 2000, temperature: 0 })).trim();
   const draft = await ask(PROMPT, `From ${ENGLISH_NAMES[from]} to ${ENGLISH_NAMES[to]}:\n\n${text}`);
+  if (steps) return `${draft} ||| ${await ask(CHECK, `Original in ${ENGLISH_NAMES[from]}:\n${text}\n\nTranslation in ${ENGLISH_NAMES[to]}:\n${draft}`)}`;
   // It once gave a father's part to the grandfather. Asked to compare, it finds such mistakes itself.
   return ask(CHECK, `Original in ${ENGLISH_NAMES[from]}:\n${text}\n\nTranslation in ${ENGLISH_NAMES[to]}:\n${draft}`);
 }
