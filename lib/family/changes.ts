@@ -2,6 +2,7 @@ import { z } from "zod";
 import { parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
 import { quotedIn } from "./names";
 import { genderOf, RELATION_WORDS } from "./words";
+import { commonYear } from "./years";
 
 /** The change list the language model returns after reading one piece of speech. */
 const evidence = z.string().min(1).max(600);
@@ -145,6 +146,13 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
       if (wrong) {
         problems.push(`${at}: ${wrong}`);
         return;
+      }
+    }
+    if (change.op === "add_person" || change.op === "update_person") {
+      for (const field of ["birth_year", "death_year"] as const) {
+        if (!change[field]) continue;
+        const year = commonYear(change[field], ctx.transcript);
+        change[field] = year && year <= new Date().getFullYear() ? year : null;
       }
     }
     wellFormed.push({ change, at });

@@ -3,6 +3,7 @@ import type { Matches } from "./match";
 import { fixLatin, nameKey, nameKeys, sharesName } from "./names";
 import { nativeName, type Gender, type Link, type Person, type SiblingOrder, type Story, type Tree, type Word } from "./types";
 import { RELATION_STEPS, type RelationWord, type Step } from "./words";
+import { askAboutYears, yearClashes } from "./years";
 
 export interface Question {
   text: string;
@@ -476,6 +477,23 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
   }
 
   for (const id of guessed.keys()) useGuess(draft, id);
+
+  // A relation is what was said, so when years do not fit it is the newly heard year that waits for an answer.
+  for (const clash of yearClashes(draft.tree)) {
+    const person = draft.get(clash.person);
+    const child = clash.child ? draft.get(clash.child) : person;
+    const first = { of: person, field: clash.field };
+    const second = { of: child, field: "birth_year" as const };
+    // An earlier clash may already have set one of these aside.
+    if (!person[clash.field] || !child.birth_year) continue;
+    const was = ({ of, field }: typeof first) => before.people.find((p) => p.id === of.id)?.[field] ?? null;
+    const heard = [first, second].find((y) => y.of[y.field] !== was(y));
+    const isNewLink = child !== person && !before.links.some((l) => l.type === "parent_of" && l.from_person === person.id && l.to_person === child.id);
+    if (!heard && !isNewLink) continue;
+    const doubt = heard ?? first;
+    questions.push({ text: askAboutYears(first, second, doubt, nativeName), about: doubt.of.id, on_yes: null });
+    if (heard) heard.of[heard.field] = was(heard);
+  }
 
   for (const u of unsure) questions.push({ text: u.question, about: u.about ? idOf(u.about) : null, on_yes: null });
 

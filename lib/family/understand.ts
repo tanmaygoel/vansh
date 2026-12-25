@@ -21,6 +21,7 @@ Relation words you may use: ${RELATION_WORDS.join(", ")}.
 
 Rules:
 - Record only what was said. Never guess a name, a relation, a year or a place. Leave out fields that were not said.
+- Copy a year as it was said. "संवत 2005" is 2005: never convert it. Leave the year out if only an age was said.
 - "evidence" must be copied from the transcript word for word, in the same script. Keep it short.
 - Use the relation word the speaker used. "Mere tau Ramesh": of = the speaker, word = tau, person = Ramesh. "Ramesh ki patni Kamla": of = Ramesh, word = patni, person = Kamla. For "unke" or "unki", "of" is the person being talked about. A title with no owner, such as "phuphaji Mahesh", is of the speaker.
 - For an English word, use the matching relation word only when the side of the family and the age are clear. "Uncle" or "cousin" alone is unsure.
