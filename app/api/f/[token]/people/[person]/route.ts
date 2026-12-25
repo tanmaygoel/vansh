@@ -3,6 +3,7 @@ import { openFamily } from "@/lib/access";
 import { momentsFor } from "@/lib/family/moments";
 import { holdsTreeTogether } from "@/lib/family/remove";
 import { fail, failFrom, isUuid } from "@/lib/http";
+import { showTree } from "@/lib/show-tree";
 import { store } from "@/lib/store";
 
 /** Everything said about one person, with where to find it in the recordings. */
@@ -49,7 +50,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ token: s
     if (rest.birth_year && rest.death_year && rest.death_year < rest.birth_year) return fail(400, "The year of death is before the year of birth.");
     const names = { ...(latin && { latin }), ...(native && { native }) };
     if (!(await store().confirmPerson(family.id, person, { names, ...rest }))) return fail(404, "That person is no longer on the tree.");
-    return Response.json({ tree: await store().tree(family.id) });
+    return Response.json({ tree: await showTree(family.id) });
   } catch (e) {
     return failFrom(e);
   }
@@ -66,7 +67,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ token: 
     const isFirst = tree.people.find((p) => !p.is_placeholder)?.id === person;
     if (isFirst || (await db.hasSpoken(family.id, person))) return fail(409, "This person has spoken here, so they cannot be removed.");
     await db.removePerson(family.id, person, holdsTreeTogether(tree, person));
-    return Response.json({ tree: await db.tree(family.id) });
+    return Response.json({ tree: await showTree(family.id) });
   } catch (e) {
     return failFrom(e);
   }

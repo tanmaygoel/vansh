@@ -6,6 +6,7 @@ import { understand } from "@/lib/family/understand";
 import { saysYes } from "@/lib/family/yes";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { probabilities } from "@/lib/sarvam/prism";
+import { showTree } from "@/lib/show-tree";
 import { store } from "@/lib/store";
 
 export const maxDuration = 60;
@@ -53,8 +54,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
       matches,
     });
     plan.problems.unshift(...checked.problems);
-    const saved = await db.commit(clip, plan);
-    return Response.json({ tree: saved ? plan.tree : await db.tree(family.id) });
+    await db.commit(clip, plan);
+    return Response.json({ tree: await showTree(family.id) });
   } catch (e) {
     return failFrom(e);
   }

@@ -18,6 +18,7 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - A link for each relative that opens like a phone call: answer, hear one question, and talk. No account (`app/call/`)
 - WhatsApp voice notes and other recordings, added as if they had been said on the page
 - A tick on everyone a relative has checked. What the AI heard can be corrected or removed
+- The tree is an open ledger: each fold is a generation, and each person is drawn as an object from their own story, chosen by code from the words said about them (`lib/family/emblems.ts`)
 - A printed book and a tree poster as PDFs, written from any reader's side. The book follows the family registers (bahis) kept at Haridwar: tall narrow pages tied at the top, blue ink, each line of descent, and a page where the family signs. Each QR code opens one story in the voice that told it, and nothing else of the family (`lib/book/`, `app/listen/`)
 
 ## How Sarvam is used

@@ -27,23 +27,27 @@ export function Listen({ heard: { person, teller, moment, texts, sound, isDemo, 
   return (
     <main className="page narrow listen">
       <header className="top">
+        <span className="brand">
+          वंश <b>Vansh</b>
+        </span>
+      </header>
+      <div className="leaf">
         <h1>
           {native}
           {native !== latin && <span className="soft"> {latin}</span>}
         </h1>
-        <span className="brand">वंश Vansh</span>
-      </header>
-      {player.error && (
-        <p className="error" role="alert">
-          {player.error}
-        </p>
-      )}
-      <StoryCard moment={moment} teller={teller} source={source} player={player} readIn={moment.language === "en-IN" ? "en-IN" : "hi-IN"} />
-      {isDemo && (
-        <p>
-          <Link href="/">See {family}</Link>
-        </p>
-      )}
+        {player.error && (
+          <p className="error" role="alert">
+            {player.error}
+          </p>
+        )}
+        <StoryCard moment={moment} teller={teller} source={source} player={player} readIn={moment.language === "en-IN" ? "en-IN" : "hi-IN"} />
+        {isDemo && (
+          <p>
+            <Link href="/">See {family}</Link>
+          </p>
+        )}
+      </div>
     </main>
   );
 }

@@ -35,7 +35,7 @@ export function Toolbar({ base, reader, people, downloads }: Props) {
   }
 
   return (
-    <nav className="page narrow screen-only" aria-label="Print">
+    <nav className="page narrow screen-only toolbar" aria-label="Print">
       <a href={base === "/demo" ? "/" : base}>Back to the tree</a>
       {people && (
         <label>

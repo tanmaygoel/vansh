@@ -53,27 +53,33 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
   return (
     <main className="page">
       <header className="top">
+        <span className="brand">
+          वंश <b>Vansh</b>
+        </span>
         <h1>{name}</h1>
-        <span className="brand">वंश Vansh</span>
       </header>
-      {teller && <Talk token={token} teller={teller} language={language} onTree={show} />}
-      {tree.people.length > 1 && (
-        <div className="more">
-          <details>
-            <summary>Ask a relative</summary>
-            <AskRelative token={token} people={named} language={language} />
-          </details>
-          <details>
-            <summary>Add a WhatsApp voice note</summary>
-            <VoiceNote token={token} people={named} language={language} onTree={show} />
-          </details>
-          <p className="prints">
-            <a href={`/f/${token}/book`}>Family book</a>
-            <a href={`/f/${token}/poster`}>Tree poster</a>
-          </p>
-        </div>
-      )}
-      <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} onTree={show} startIn={language} />
+      <div className="leaf desk">
+        {teller && <Talk token={token} teller={teller} language={language} onTree={show} />}
+        {tree.people.length > 1 && (
+          <div className="more">
+            <details>
+              <summary>Ask a relative</summary>
+              <AskRelative token={token} people={named} language={language} />
+            </details>
+            <details>
+              <summary>Add a WhatsApp voice note</summary>
+              <VoiceNote token={token} people={named} language={language} onTree={show} />
+            </details>
+            <p className="prints">
+              <a href={`/f/${token}/book`}>Family book</a>
+              <a href={`/f/${token}/poster`}>Tree poster</a>
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="leaf">
+        <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} onTree={show} startIn={language} />
+      </div>
     </main>
   );
 }

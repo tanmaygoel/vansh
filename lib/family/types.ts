@@ -1,3 +1,5 @@
+import type { EmblemName } from "./emblems";
+
 export type Gender = "m" | "f";
 
 /** Rows use the same field names as the database, so nothing needs mapping. */
@@ -51,6 +53,8 @@ export interface Tree {
   people: Person[];
   links: Link[];
   orders: SiblingOrder[];
+  /** The picture chosen for each person from the stories about them. Added when a tree is shown, never stored. */
+  emblems?: Record<string, EmblemName>;
 }
 
 export interface Word {

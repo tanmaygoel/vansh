@@ -1,9 +1,25 @@
 import type { Person, Tree } from "./types";
 
-export const NODE = { width: 132, height: 104, gap: 26, row: 180 };
+/** Every person is a circle with their name and relation written under it. */
+export const NODE = { radius: 44, step: 120, title: 40, pad: 66, elbow: 40 };
+
+export interface Options {
+  /** Generations side by side, like the folds of an open ledger. Otherwise they are rows, for a phone. */
+  across?: boolean;
+  /** Room for the words under each circle. */
+  words?: number;
+}
+
+/** One generation: a fold of the ledger, measured along the way the generations run. */
+export interface Fold {
+  start: number;
+  size: number;
+  generation: number;
+}
 
 export interface Placed {
   person: Person;
+  /** The middle of the circle. */
   x: number;
   y: number;
 }
@@ -11,6 +27,9 @@ export interface Layout {
   width: number;
   height: number;
   nodes: Placed[];
+  folds: Fold[];
+  /** Counted from the root: parents are -1, children are 1. */
+  generationOf: Map<string, number>;
   /** People who were named but whose place in the family is not known yet. */
   waiting: Person[];
   couples: { a: Placed; b: Placed; married: boolean }[];
@@ -22,8 +41,8 @@ interface Unit {
   x: number;
 }
 
-/** Rows are generations. Within a row, couples stay together and children sit under their parents. */
-export function layoutTree(tree: Tree, rootId: string | undefined): Layout {
+/** Couples stay together, and children sit as close as they can to their parents. */
+export function layoutTree(tree: Tree, rootId: string | undefined, { across = false, words = 62 }: Options = {}): Layout {
   const byId = new Map(tree.people.map((p) => [p.id, p]));
   const parentLinks = tree.links.filter((l) => l.type === "parent_of");
   const parentsOf = (id: string) => parentLinks.filter((l) => l.to_person === id).map((l) => l.from_person).sort();
@@ -78,10 +97,12 @@ export function layoutTree(tree: Tree, rootId: string | undefined): Layout {
   const levels = [...new Set(generation.values())].sort((a, b) => a - b);
   const rows = levels.map((g) => [...new Set([...generation].filter(([, x]) => x === g).map(([id]) => unitOf.get(id)!))]);
 
-  const step = NODE.width + NODE.gap;
-  const widthOf = (u: Unit) => u.members.length * step;
+  // Across, a couple takes one place in its fold. In rows, it takes two.
+  const step = across ? 2 * NODE.radius + words + 24 : NODE.step;
+  const widthOf = (u: Unit) => (across ? 1 : u.members.length) * step;
   const xOf = (id: string) => {
     const u = unitOf.get(id)!;
+    if (across) return u.x;
     return u.x - widthOf(u) / 2 + (u.members.indexOf(id) + 0.5) * step;
   };
   const older = new Set(tree.orders.map((o) => `${o.older},${o.younger}`));
@@ -127,10 +148,25 @@ export function layoutTree(tree: Tree, rootId: string | undefined): Layout {
 
   const placed = new Map<string, Placed>();
   const left = Math.min(0, ...[...generation.keys()].map((id) => xOf(id) - step / 2));
+  const folds: Fold[] = [];
+  let start = 0;
   rows.forEach((row, i) => {
+    const longest = Math.max(...row.map((u) => u.members.length));
+    const size = across ? 2 * NODE.pad + (longest - 1) * NODE.step + NODE.elbow : NODE.title + 2 * NODE.radius + words + 30;
+    folds.push({ start, size, generation: levels[i]! });
     for (const u of row) {
-      for (const id of u.members) placed.set(id, { person: byId.get(id)!, x: xOf(id) - left, y: i * NODE.row + NODE.height / 2 + 12 });
+      u.members.forEach((id, m) => {
+        const along = xOf(id) - left;
+        const person = byId.get(id)!;
+        placed.set(
+          id,
+          across
+            ? { person, x: start + NODE.pad + m * NODE.step, y: NODE.title + along - step / 2 + NODE.radius + 12 }
+            : { person, x: along, y: start + NODE.title + NODE.radius },
+        );
+      });
     }
+    start += size;
   });
 
   const families = new Map<string, { parents: Placed[]; children: Placed[] }>();
@@ -144,10 +180,13 @@ export function layoutTree(tree: Tree, rootId: string | undefined): Layout {
   }
 
   const nodes = [...placed.values()];
+  const furthest = Math.max(step, ...nodes.map((n) => (across ? n.y + step - NODE.radius : n.x + step / 2)));
   return {
-    width: Math.max(step, ...nodes.map((n) => n.x + step / 2)),
-    height: Math.max(1, rows.length) * NODE.row - (NODE.row - NODE.height) + 24,
+    width: across ? Math.max(start, NODE.step) : furthest,
+    height: across ? furthest : Math.max(start, 1),
     nodes,
+    folds,
+    generationOf: generation,
     waiting: tree.people.filter((p) => !placed.has(p.id)),
     couples: [...pairs.values()].map(({ a, b, married }) => ({ a: placed.get(a)!, b: placed.get(b)!, married })),
     families: [...families.values()],

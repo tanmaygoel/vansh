@@ -30,6 +30,9 @@
 .descent .blank { display: inline-block; width: 24mm; border-bottom: .3mm solid var(--indigo); }
 
 .chapter { display: grid; gap: 1.5rem; align-content: start; }
+.drawing { justify-self: center; display: block; width: 40mm; height: 40mm; margin: 0 auto; }
+/* One ink, as in a real bahi. */
+.book .art, .book .art * { fill: none; stroke: var(--indigo); }
 .telling { display: grid; gap: .9rem; }
 .telling .told { font-size: 19pt; line-height: 1.6; }
 .telling .other { font-size: 13pt; }
@@ -46,8 +49,8 @@
 .poster { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 1.5rem; padding: 2rem; }
 .poster h1 { font-size: 44pt; }
 .poster .mark { font: 400 20pt/1 var(--serif); color: var(--madder); }
-.poster .tree svg { width: 100%; height: auto; }
-.poster .tree { width: 100%; border: 0; overflow: hidden; display: grid; align-items: center; }
+.poster .tree { width: 100%; margin: 0; border: 0; overflow: hidden; display: grid; align-items: center; }
+.poster { background: var(--paper); }
 
 @media print {
   html, body { background: #fff; min-height: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -65,5 +68,5 @@
   .untold { break-inside: avoid; }
   .untold + .untold { break-before: auto; margin-top: 12mm; }
   .poster { width: 420mm; height: 296.5mm; min-height: 0; padding: 14mm; background: var(--paper); }
-  .poster .tree svg { max-height: 215mm; }
+  .poster .sheet { max-height: 225mm; }
 }

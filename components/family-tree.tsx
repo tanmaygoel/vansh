@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { relationsFrom, type Relation, type RelationLanguage } from "@/lib/family/relations";
 import { displayName, type Tree } from "@/lib/family/types";
 import { LANGUAGES, type Language } from "@/lib/languages";
@@ -30,6 +30,22 @@ const SHOWN = {
 type Shown = keyof typeof SHOWN;
 const keys = Object.keys(SHOWN) as Shown[];
 
+const LATIN: Shown[] = ["hindi_latin", "english"];
+
+const WIDE = "(min-width: 60rem)";
+const onWidth = (changed: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+/** Unknown until the page has reached a screen. */
+const useWide = () =>
+  useSyncExternalStore<boolean | undefined>(
+    onWidth,
+    () => window.matchMedia(WIDE).matches,
+    () => undefined,
+  );
+
 interface Props {
   tree: Tree;
   rootId: string | undefined;
@@ -52,6 +68,7 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Pro
   const [lit, setLit] = useState<Set<string>>(new Set());
   const open = named.find((p) => p.id === openId);
 
+  const wide = useWide();
   const box = useRef<HTMLDivElement>(null);
   /** Scrolls so that a person can be seen beside the open panel, or above it on a phone. */
   const bring = useCallback((id: string | undefined, always: boolean) => {
@@ -69,7 +86,7 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Pro
     if (panel && (inner.top < 0 || inner.bottom > bottom)) window.scrollBy({ top: inner.top + inner.height / 2 - bottom / 2, behavior });
   }, []);
   // On a phone the tree is wider than the screen, so it starts at the person whose side it is, and follows who is named.
-  useEffect(() => bring(viewerId, true), [bring, viewerId]);
+  useEffect(() => bring(viewerId, true), [bring, viewerId, wide]);
   useEffect(() => bring(openId, false), [bring, openId]);
   useEffect(() => bring([...lit][0], false), [bring, lit]);
 
@@ -82,35 +99,51 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Pro
   return (
     <div className={open ? "family-tree opened" : "family-tree"} ref={box}>
       {named.length > 1 && (
-        <div className="seen-by">
-          <label>
-            See the family as
-            <select value={viewerId} onChange={(e) => setChosen(e.target.value)}>
-              {named.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {displayName(p)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Relations in
-            <select value={shown} onChange={(e) => setShown(e.target.value as Shown)}>
-              {Object.entries(SHOWN).map(([key, s]) => (
-                <option key={key} value={key}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="controls">
+          <div className="seen-by">
+            <label>
+              See the family as
+              <select value={viewerId} onChange={(e) => setChosen(e.target.value)}>
+                {named.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {displayName(p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Relations in
+              <select value={shown} onChange={(e) => setShown(e.target.value as Shown)}>
+                {Object.entries(SHOWN).map(([key, s]) => (
+                  <option key={key} value={key}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="checked soft">
+            <Tick /> Checked by the family: {named.filter((p) => p.confirmed).length} of {named.length}. The rest is what the AI heard.
+          </p>
         </div>
       )}
-      {named.length > 1 && (
-        <p className="checked soft">
-          <Tick /> Checked by the family: {named.filter((p) => p.confirmed).length} of {named.length}. The rest is what the AI heard.
-        </p>
-      )}
-      <TreeView tree={tree} rootId={rootId} fresh={fresh} labels={labels} viewerId={viewerId} lit={lit} openId={openId} onOpen={source && setOpenId} />
+      {/* The page is made before the screen is known, so it holds both shapes and the stylesheet shows one. */}
+      {(wide === undefined ? [true, false] : [wide]).map((across) => (
+        <div key={String(across)} className={wide === undefined ? (across ? "only-wide" : "only-narrow") : undefined}>
+          <TreeView
+            tree={tree}
+            rootId={rootId}
+            fresh={fresh}
+            labels={labels}
+            viewerId={viewerId}
+            lit={lit}
+            openId={openId}
+            onOpen={source && setOpenId}
+            across={across}
+            latin={LATIN.includes(shown)}
+          />
+        </div>
+      ))}
       {open && source && (
         <PersonPanel
           key={open.id}

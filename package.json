@@ -19,6 +19,7 @@
     "check:sarvam": "node --conditions=react-server --env-file-if-exists=.env.local --import tsx scripts/check-sarvam.ts"
   },
   "dependencies": {
+    "@fontsource/eczar": "^6.0.0",
     "@fontsource/kalam": "^5.3.1",
     "@fontsource/mukta": "^5.3.1",
     "@fontsource/mukta-mahee": "^5.3.1",

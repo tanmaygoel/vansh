@@ -1,4 +1,5 @@
 import { applyChanges } from "./family/apply";
+import { emblemsFor } from "./family/emblems";
 import type { Change } from "./family/changes";
 import type { Gender, Person, Story, Tree } from "./family/types";
 import type { RelationWord } from "./family/words";
@@ -135,6 +136,7 @@ export function demoFamily(): { tree: Tree; stories: Story[]; tellers: Map<strin
     stories.push(...plan.save.stories.map((s) => ({ ...s, id: clip.id })));
   }
   for (const p of tree.people) p.confirmed ||= CHECKED.has(p.names.latin ?? "");
+  tree.emblems = emblemsFor(tree, stories);
   return { tree, stories, tellers };
 }
 

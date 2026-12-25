@@ -8,6 +8,7 @@ import { samvat } from "@/lib/book/dates";
 import { descent, type Line } from "@/lib/book/descent";
 import { relationsFrom, type RelationLanguage } from "@/lib/family/relations";
 import { nativeName, type Tree } from "@/lib/family/types";
+import { EmblemArt } from "../emblem";
 import { Stitches } from "./binding";
 import { Qr } from "./qr";
 
@@ -136,6 +137,11 @@ export function BookPages({ book, tree, reader, language, bleed, invented = fals
       {book.chapters.map((c) => (
         <section key={c.person.id} className="chapter">
           <Heading chapter={c} />
+          {tree.emblems?.[c.person.id] && c.tellings.length > 0 && (
+            <svg className="drawing" viewBox="0 0 100 100" aria-hidden="true">
+              <EmblemArt name={tree.emblems[c.person.id]} initial="" />
+            </svg>
+          )}
           {c.tellings.map((s) => (
             <article key={s.id} className="telling">
               <p className="told" lang={s.texts[0]!.language}>

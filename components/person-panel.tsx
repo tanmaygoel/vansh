@@ -6,6 +6,7 @@ import type { Moment } from "@/lib/family/moments";
 import { displayName, nativeName, type Person, type Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
 import { post } from "@/lib/post";
+import { EmblemArt, initialOf } from "./emblem";
 import { CheckPerson } from "./check-person";
 
 export interface StorySource {
@@ -148,9 +149,9 @@ function PlayButton({ id, player, url, moment, children }: { id: string; player:
   if (!url) return null;
   const mine = player.playing?.key === id ? player.playing.state : null;
   return (
-    <button className="button plain small" onClick={mine ? player.stop : () => void player.play(id, url, moment)}>
+    <button className={moment?.kind === "story" ? "button small" : "button plain small"} onClick={mine ? player.stop : () => void player.play(id, url, moment)}>
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14">
-        {mine ? <path d="M2 2h10v10H2z" /> : <path d="M2 1l11 6-11 6z" />}
+        {mine ? <path d="M2 1h4v12H2zM8 1h4v12H8z" /> : <path d="M2 1l11 6-11 6z" />}
       </svg>
       {mine === "loading" ? "Loading" : mine ? "Stop" : children}
     </button>
@@ -276,6 +277,9 @@ export function PersonPanel({ person, tree, relation, viewer, source, readIn, on
   return (
     <aside className="panel" aria-label={latin}>
       <header>
+        <svg className="emblem" aria-hidden="true" width="76" height="76" viewBox="-6 -6 112 112">
+          <EmblemArt name={tree.emblems?.[person.id]} initial={initialOf(native)} />
+        </svg>
         <div>
           <h2 ref={heading} tabIndex={-1}>
             {native}

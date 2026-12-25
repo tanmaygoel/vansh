@@ -1,5 +1,6 @@
 import "server-only";
 import type { Family } from "@/lib/store/types";
+import { emblemsFor } from "@/lib/family/emblems";
 import { readStory } from "@/lib/family/read-story";
 import type { RelationLanguage } from "@/lib/family/relations";
 import type { Tree } from "@/lib/family/types";
@@ -18,6 +19,7 @@ export async function familyBook(family: Family, asked: string | undefined): Pro
   const [tree, stories, codes] = await Promise.all([db.tree(family.id), db.stories(family.id), db.listenCodes(family.id)]);
   const reader = readerOf(tree, asked);
   if (!reader) return null;
+  tree.emblems = emblemsFor(tree, stories);
   const language = wordsFor(family.languages[0]);
   const [clips, others] = await Promise.all([
     db.clipTexts(family.id, [...new Set(stories.map((s) => s.clip_id))]),

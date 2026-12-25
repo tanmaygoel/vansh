@@ -7,11 +7,15 @@ export const metadata: Metadata = { title: "Start your family · Vansh" };
 export default function Start() {
   return (
     <main className="page narrow">
-      <Link className="brand" href="/">
-        वंश Vansh
-      </Link>
-      <h1>Start your family</h1>
-      <StartForm />
+      <header className="top">
+        <Link className="brand" href="/">
+          वंश <b>Vansh</b>
+        </Link>
+      </header>
+      <div className="leaf">
+        <h1>Start your family</h1>
+        <StartForm />
+      </div>
     </main>
   );
 }

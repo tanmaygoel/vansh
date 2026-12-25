@@ -76,15 +76,19 @@ export function Call({ token, family, person, question: first, language, initial
     return (
       <main className="page">
         <header className="top">
+          <span className="brand">
+            वंश <b>Vansh</b>
+          </span>
           <h1 lang={lang}>{t.thanks(name)}</h1>
-          <span className="brand">वंश Vansh</span>
         </header>
-        <Unsent unsent={talk.unsent} sender={talk.sender} />
-        <p lang={lang}>{talk.lines.length === 0 ? t.nothing : added.length ? t.added(added.map(isHindi ? nativeName : displayName).join(", ")) : t.kept}</p>
-        <button className="button plain" onClick={() => setStage("ringing")}>
-          {t.more}
-        </button>
-        <FamilyTree tree={tree} rootId={person.id} fresh={new Set(added.map((p) => p.id))} source={source} onTree={setTree} startIn={language} />
+        <div className="leaf">
+          <Unsent unsent={talk.unsent} sender={talk.sender} />
+          <p lang={lang}>{talk.lines.length === 0 ? t.nothing : added.length ? t.added(added.map(isHindi ? nativeName : displayName).join(", ")) : t.kept}</p>
+          <button className="button plain" onClick={() => setStage("ringing")}>
+            {t.more}
+          </button>
+          <FamilyTree tree={tree} rootId={person.id} fresh={new Set(added.map((p) => p.id))} source={source} onTree={setTree} startIn={language} />
+        </div>
       </main>
     );
   }
