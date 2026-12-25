@@ -56,6 +56,11 @@ export function Toolbar({ base, reader, people, downloads }: Props) {
           </button>
         ))}
       </div>
+      {downloads.length > 1 && (
+        <p className="soft">
+          To make it at home, print two pages on each A4 sheet, cut the sheets in half lengthways, punch the two marks at the top and tie the pages with string.
+        </p>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

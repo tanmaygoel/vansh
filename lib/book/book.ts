@@ -7,6 +7,7 @@ export interface Telling {
   /** As it was told, then in the other language when there is one. */
   texts: { language: string; text: string }[];
   teller: string;
+  tellerNative: string;
   /** Where the QR code goes. */
   listen: string;
 }
@@ -50,6 +51,7 @@ export function makeBook({ family, tree, reader, language, stories, tellerOf, ot
   const people = [...nodes.toSorted((a, b) => a.y - b.y || a.x - b.x).map((n) => n.person), ...waiting].filter((p) => !p.is_placeholder);
   const byId = new Map(people.map((p) => [p.id, p]));
   const nameOf = (id: string) => (byId.has(id) ? displayName(byId.get(id)!) : "");
+  const nativeOf = (id: string) => (byId.has(id) ? nativeName(byId.get(id)!) : "");
   const homeOf = (s: Story) => s.people.find((id) => byId.has(id));
   const [own, english] = [relationsFrom(tree, reader, language), relationsFrom(tree, reader, "en-IN")];
 
@@ -66,7 +68,7 @@ export function makeBook({ family, tree, reader, language, stories, tellerOf, ot
         .filter((s) => homeOf(s) === person.id)
         .map((s) => {
           const other = otherText(s);
-          return { id: s.id, texts: [{ language: s.language, text: s.text }, ...(other ? [other] : [])], teller: nameOf(tellerOf(s)), listen: listen(s) };
+          return { id: s.id, texts: [{ language: s.language, text: s.text }, ...(other ? [other] : [])], teller: nameOf(tellerOf(s)), tellerNative: nativeOf(tellerOf(s)), listen: listen(s) };
         }),
       alsoIn: [...new Set(stories.filter((s) => s.people.includes(person.id) && homeOf(s) !== person.id).flatMap((s) => homeOf(s) ?? []))].map(nameOf),
     };
