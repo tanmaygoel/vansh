@@ -1,6 +1,6 @@
 /** Lets a visitor talk to Vansh without the passcode, inside a fixed budget of Sarvam calls. */
 export const TRIAL = {
-  on: false,
+  on: true,
   /** Calls to Sarvam per trial. One answer takes three: write it down, understand it, ask the next question. */
   uses: 24,
   aDay: 15,
