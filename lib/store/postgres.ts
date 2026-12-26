@@ -36,6 +36,28 @@ export function postgresStore(query: Query, files: Files): Store {
         teller.gender,
       ))!;
     },
+    createTrial: ({ name, language, token_hash }, teller, { uses, aDay, total }) =>
+      one<Family>(
+        `with t as (select count(*) as made, count(*) filter (where created_at > now() - interval '1 day') as today
+                    from families where uses_left is not null),
+              f as (insert into families (name, languages, token_hash, uses_left)
+                    select $1, array[$2], $3, $7::int from t where made < $8::int and today < $9::int
+                    returning id, name, languages),
+              p as (insert into people (id, family_id, names, gender, living, confirmed)
+                    select $4::uuid, f.id, $5::jsonb, $6, true, true from f)
+         select * from f`,
+        name,
+        language,
+        token_hash,
+        teller.id,
+        JSON.stringify(teller.names),
+        teller.gender,
+        uses,
+        total,
+        aDay,
+      ),
+    spend: async (id) =>
+      !!(await one("update families set uses_left = uses_left - 1 where id = $1 and (uses_left is null or uses_left > 0) returning id", id)),
     familyByToken: (hash) =>
       one<Family>(
         `select id, name, languages from families

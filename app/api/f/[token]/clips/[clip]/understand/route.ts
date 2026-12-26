@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { openFamily } from "@/lib/access";
+import { openFamily, spend } from "@/lib/access";
 import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import { understand } from "@/lib/family/understand";
@@ -29,6 +29,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
       db.questions(session.id),
     ]);
     if (clip.understood) return Response.json({ tree });
+    await spend(family.id);
 
     // Questions are asked in a different order from the one they were thought of in.
     const last = questions.filter((q) => q.asked_at).toSorted((a, b) => Date.parse(a.asked_at!) - Date.parse(b.asked_at!)).at(-1);

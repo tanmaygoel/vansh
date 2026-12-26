@@ -1,4 +1,4 @@
-import { openFamily } from "@/lib/access";
+import { openFamily, spend } from "@/lib/access";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { transcribe } from "@/lib/sarvam/speech-to-text";
 import { store } from "@/lib/store";
@@ -25,6 +25,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const already = await db.clip(family.id, id);
     if (already) return Response.json({ transcript: already.transcript });
 
+    await spend(family.id);
     const { people } = await db.tree(family.id);
     const names = people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
     const heard = await transcribe(audio, session.language, names);

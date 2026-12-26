@@ -1,4 +1,4 @@
-import { openFamily } from "@/lib/access";
+import { openFamily, spend } from "@/lib/access";
 import { findGaps } from "@/lib/family/gaps";
 import { nextQuestion } from "@/lib/family/interview";
 import { displayName } from "@/lib/family/types";
@@ -17,6 +17,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const [tree, stories, invites] = await Promise.all([db.tree(family.id), db.stories(family.id), db.invites(family.id)]);
     const person = isUuid(id) && tree.people.find((p) => p.id === id && !p.is_placeholder);
     if (!person) return fail(400, "That person is not on the tree.");
+    await spend(family.id);
     const question = await nextQuestion({
       language: family.languages[0] ?? "hi-IN",
       // Their own parents and stories first, which nobody else knows as well.

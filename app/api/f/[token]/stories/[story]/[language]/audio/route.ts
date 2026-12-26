@@ -1,4 +1,4 @@
-import { openFamily } from "@/lib/access";
+import { openFamily, spend } from "@/lib/access";
 import { readStory } from "@/lib/family/read-story";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { LANGUAGES, type Language } from "@/lib/languages";
@@ -18,6 +18,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
     if (!sound) {
       const text = await readStory(family.id, story, language as Language);
       if (text === null) return fail(404, "That story was not found.");
+      await spend(family.id);
       sound = new Uint8Array(await speak(text.slice(0, 2_500), language)).buffer;
       await store().saveAudio(path, sound);
     }

@@ -1,4 +1,4 @@
-import { openFamily } from "@/lib/access";
+import { openFamily, spend } from "@/lib/access";
 import { findGaps } from "@/lib/family/gaps";
 import { nextQuestion } from "@/lib/family/interview";
 import { fail, failFrom, isUuid } from "@/lib/http";
@@ -17,6 +17,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const session = isUuid(sessionId) ? await db.session(family.id, sessionId) : null;
     if (!session) return fail(404, "This conversation has ended. Please start again.");
 
+    await spend(family.id);
     const [tree, stories, clips, questions] = await Promise.all([
       db.tree(family.id),
       db.stories(family.id),

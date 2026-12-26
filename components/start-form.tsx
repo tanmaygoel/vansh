@@ -5,7 +5,7 @@ import { useState } from "react";
 import { LANGUAGES } from "@/lib/languages";
 import { post } from "@/lib/post";
 
-export function StartForm() {
+export function StartForm({ trial = false }: { trial?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,10 +53,12 @@ export function StartForm() {
           ))}
         </select>
       </label>
-      <label>
-        Passcode
-        <input name="passcode" type="password" autoComplete="off" />
-      </label>
+      {!trial && (
+        <label>
+          Passcode
+          <input name="passcode" type="password" autoComplete="off" />
+        </label>
+      )}
       <button className="button" disabled={busy}>
         {busy ? "Starting…" : "Start"}
       </button>

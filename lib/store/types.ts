@@ -9,6 +9,12 @@ export interface Family {
   languages: Language[];
 }
 
+export interface TrialLimits {
+  uses: number;
+  aDay: number;
+  total: number;
+}
+
 export interface Session {
   id: string;
   family_id: string;
@@ -49,6 +55,10 @@ export interface AskedQuestion extends Question {
 
 export interface Store {
   createFamily(family: { name: string; language: Language; token_hash: string }, teller: Person): Promise<Family>;
+  /** Null when the day's trials, or all of them, are used up. */
+  createTrial(family: { name: string; language: Language; token_hash: string }, teller: Person, limits: TrialLimits): Promise<Family | null>;
+  /** Counts one call to Sarvam. False when a trial has none left. Always true for other families. */
+  spend(familyId: string): Promise<boolean>;
   /** Opens with the family link, or with a link made for one relative. */
   familyByToken(tokenHash: string): Promise<Family | null>;
   tree(familyId: string): Promise<Tree>;

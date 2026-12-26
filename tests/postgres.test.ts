@@ -31,6 +31,20 @@ describe.each([
     db = await open();
   });
 
+  it("stops a trial at its limit, and stops new trials at theirs", async () => {
+    const limits = { uses: 2, aDay: 2, total: 5 };
+    const start = () =>
+      db.createTrial({ name: "Try", language: "hi-IN", token_hash: randomUUID() }, person(randomUUID(), "Mohan", { gender: "m" }), limits);
+    const trial = (await start())!;
+    expect((await db.tree(trial.id)).people).toHaveLength(1);
+    expect(await Promise.all([1, 2, 3].map(() => db.spend(trial.id)))).toEqual([true, true, false]);
+    expect(await start()).not.toBeNull();
+    expect(await start()).toBeNull();
+    // A family started with the passcode has no limit.
+    const { family } = await begin();
+    for (let i = 0; i < 5; i++) expect(await db.spend(family.id)).toBe(true);
+  });
+
   async function begin() {
     const hash = randomUUID();
     const me = person(randomUUID(), "Mohan", { gender: "m", confirmed: true, living: true });

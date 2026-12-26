@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DemoFamily } from "@/components/demo-family";
 import { DEMO_FAMILY, demoTree } from "@/lib/demo";
 import { demoStories } from "@/lib/demo-voices";
+import { TRIAL } from "@/lib/trial";
 
 export const dynamic = "force-static";
 
@@ -23,6 +24,13 @@ export default function Home() {
       <div className="intro">
         <h1>Your parents talk, and the family tree draws itself.</h1>
         <p>Vansh asks about the people they remember, keeps their voice, and works out who is whose tau, mama and bua.</p>
+        {TRIAL.on && (
+          <p>
+            <Link className="button light" href="/try">
+              Talk to Vansh yourself
+            </Link>
+          </p>
+        )}
       </div>
       <section className="leaf" aria-labelledby="demo">
         <div className="about">

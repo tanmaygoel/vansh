@@ -1,10 +1,12 @@
 import "server-only";
 import { SarvamError } from "./sarvam/client";
+import { TrialOver } from "./trial";
 
 export const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 /** Turns an unexpected error into a short message. Details go to the server log, never family words. */
 export function failFrom(e: unknown): Response {
+  if (e instanceof TrialOver) return fail(403, e.message);
   console.error(e instanceof Error ? `${e.name}: ${e.message}` : "Unknown error");
   if (e instanceof SarvamError) {
     return e.status === 0

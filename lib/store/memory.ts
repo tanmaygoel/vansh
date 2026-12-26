@@ -5,7 +5,7 @@ import type { AskedQuestion, Clip, Family, Invite, Session, Store } from "./type
 
 /** Keeps everything in memory, for local work and tests without a database. Lost on restart. */
 export function memoryStore(): Store {
-  const families = new Map<string, Family & { token_hash: string }>();
+  const families = new Map<string, Family & { token_hash: string; uses_left?: number }>();
   const trees = new Map<string, Tree>();
   const stories = new Map<string, Story[]>();
   const sessions = new Map<string, Session>();
@@ -21,13 +21,27 @@ export function memoryStore(): Store {
     answered: [...clips.values()].some((c) => invitedTo.get(c.session_id) === i.id),
   });
 
-  return {
+  const store: Store = {
     async createFamily({ name, language, token_hash }, teller) {
       const family = { id: randomUUID(), name, languages: [language], token_hash };
       families.set(family.id, family);
       trees.set(family.id, { people: [teller], links: [], orders: [] });
       stories.set(family.id, []);
       return family;
+    },
+    async createTrial(family, teller, limits) {
+      const used = [...families.values()].filter((f) => f.uses_left !== undefined).length;
+      if (used >= Math.min(limits.aDay, limits.total)) return null;
+      const made = await store.createFamily(family, teller);
+      families.get(made.id)!.uses_left = limits.uses;
+      return made;
+    },
+    async spend(id) {
+      const f = families.get(id);
+      if (f?.uses_left === undefined) return !!f;
+      if (f.uses_left === 0) return false;
+      f.uses_left--;
+      return true;
     },
     async familyByToken(hash) {
       return [...families.values()].find((f) => f.token_hash === hash) ?? families.get(invites.get(hash)?.family_id ?? "") ?? null;
@@ -147,4 +161,5 @@ export function memoryStore(): Store {
       return files.get(path) ?? null;
     },
   };
+  return store;
 }
