@@ -38,10 +38,14 @@ describe.each([
     const trial = (await start())!;
     expect((await db.tree(trial.id)).people).toHaveLength(1);
     expect(await Promise.all([1, 2, 3].map(() => db.spend(trial.id)))).toEqual([true, true, false]);
+    // A call that Sarvam failed is given back.
+    await db.unspend(trial.id);
+    expect([await db.spend(trial.id), await db.spend(trial.id)]).toEqual([true, false]);
     expect(await start()).not.toBeNull();
     expect(await start()).toBeNull();
     // A family started with the passcode has no limit.
     const { family } = await begin();
+    await db.unspend(family.id);
     for (let i = 0; i < 5; i++) expect(await db.spend(family.id)).toBe(true);
   });
 

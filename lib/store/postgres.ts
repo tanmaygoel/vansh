@@ -58,6 +58,8 @@ export function postgresStore(query: Query, files: Files): Store {
       ),
     spend: async (id) =>
       !!(await one("update families set uses_left = uses_left - 1 where id = $1 and (uses_left is null or uses_left > 0) returning id", id)),
+    // Families without a limit hold null, which stays null.
+    unspend: async (id) => void (await all("update families set uses_left = uses_left + 1 where id = $1", id)),
     familyByToken: (hash) =>
       one<Family>(
         `select id, name, languages from families

@@ -25,10 +25,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const already = await db.clip(family.id, id);
     if (already) return Response.json({ transcript: already.transcript });
 
-    await spend(family.id);
     const { people } = await db.tree(family.id);
     const names = people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
-    const heard = await transcribe(audio, session.language, names);
+    const heard = await spend(family.id, () => transcribe(audio, session.language, names));
     // Background noise with no words is not worth keeping.
     if (!heard.text) return Response.json({ transcript: "" });
 

@@ -59,6 +59,8 @@ export interface Store {
   createTrial(family: { name: string; language: Language; token_hash: string }, teller: Person, limits: TrialLimits): Promise<Family | null>;
   /** Counts one call to Sarvam. False when a trial has none left. Always true for other families. */
   spend(familyId: string): Promise<boolean>;
+  /** Gives one call back to a trial, because Sarvam did not answer it. */
+  unspend(familyId: string): Promise<void>;
   /** Opens with the family link, or with a link made for one relative. */
   familyByToken(tokenHash: string): Promise<Family | null>;
   tree(familyId: string): Promise<Tree>;

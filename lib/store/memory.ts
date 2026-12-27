@@ -43,6 +43,10 @@ export function memoryStore(): Store {
       f.uses_left--;
       return true;
     },
+    async unspend(id) {
+      const f = families.get(id);
+      if (f?.uses_left !== undefined) f.uses_left++;
+    },
     async familyByToken(hash) {
       return [...families.values()].find((f) => f.token_hash === hash) ?? families.get(invites.get(hash)?.family_id ?? "") ?? null;
     },

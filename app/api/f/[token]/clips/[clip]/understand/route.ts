@@ -29,19 +29,20 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
       db.questions(session.id),
     ]);
     if (clip.understood) return Response.json({ tree });
-    await spend(family.id);
 
     // Questions are asked in a different order from the one they were thought of in.
     const last = questions.filter((q) => q.asked_at).toSorted((a, b) => Date.parse(a.asked_at!) - Date.parse(b.asked_at!)).at(-1);
     const answer = last?.on_yes && saysYes(clip.transcript) ? [last.on_yes] : [];
-    const checked = await understand({
-      tree,
-      tellerId: session.teller_person,
-      transcript: clip.transcript,
-      words: clip.words,
-      recent: clips.filter((c) => c.id !== clip.id).map((c) => c.transcript),
-      lastQuestion: last?.text ?? null,
-    });
+    const checked = await spend(family.id, () =>
+      understand({
+        tree,
+        tellerId: session.teller_person,
+        transcript: clip.transcript,
+        words: clip.words,
+        recent: clips.filter((c) => c.id !== clip.id).map((c) => c.transcript),
+        lastQuestion: last?.text ?? null,
+      }),
+    );
     // Without Prism only equal names are taken as the same person, so the conversation can go on.
     const matches = await matchPeople(tree, checked.changes, session.teller_person, clip.transcript, probabilities).catch((e: unknown) => {
       console.error(e instanceof Error ? e.message : "Matching failed");

@@ -17,16 +17,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const [tree, stories, invites] = await Promise.all([db.tree(family.id), db.stories(family.id), db.invites(family.id)]);
     const person = isUuid(id) && tree.people.find((p) => p.id === id && !p.is_placeholder);
     if (!person) return fail(400, "That person is not on the tree.");
-    await spend(family.id);
-    const question = await nextQuestion({
-      language: family.languages[0] ?? "hi-IN",
-      // Their own parents and stories first, which nobody else knows as well.
-      gaps: findGaps(tree, stories, person.id),
-      unclear: null,
-      asked: invites.map((i) => i.question),
-      opening: false,
-      recent: [`The question will be sent to ${displayName(person)}, who answers it alone on their phone.`],
-    });
+    const question = await spend(family.id, () =>
+      nextQuestion({
+        language: family.languages[0] ?? "hi-IN",
+        // Their own parents and stories first, which nobody else knows as well.
+        gaps: findGaps(tree, stories, person.id),
+        unclear: null,
+        asked: invites.map((i) => i.question),
+        opening: false,
+        recent: [`The question will be sent to ${displayName(person)}, who answers it alone on their phone.`],
+      }),
+    );
     return Response.json({ question: question?.text ?? "" });
   } catch (e) {
     return failFrom(e);
