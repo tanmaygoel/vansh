@@ -2,7 +2,7 @@ import { Segmenter } from "@/lib/audio/segmenter";
 import { downsampler, toWav } from "@/lib/audio/wav";
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
-import { post } from "@/lib/post";
+import { Finished, post } from "@/lib/post";
 
 /** How long the speaker must be silent before the next question. */
 const THINKING_TIME = 2_500;
@@ -21,6 +21,8 @@ export interface SenderEvents {
   line: (line: Line) => void;
   tree: (tree: Tree) => void;
   unsent: (count: number, stuck: string) => void;
+  /** A trial has reached its limit. */
+  finished: (message: string) => void;
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -75,6 +77,11 @@ export class Sender {
         failures = 0;
         this.report();
       } catch (e) {
+        if (e instanceof Finished) {
+          this.queue = [];
+          this.on.finished(e.message);
+          break;
+        }
         const pause = RETRY_WAITS[failures++];
         if (pause === undefined) {
           this.report((e as Error).message);
@@ -99,7 +106,7 @@ export class Conversation {
   private lock: WakeLockSentinel | null = null;
   private asking = false;
   private playing = false;
-  private stopped = false;
+  stopped = false;
   private lastSound = 0;
   /** True once something was said since the last question. */
   private answered = false;
@@ -113,7 +120,7 @@ export class Conversation {
     private readonly api: string,
     private readonly on: SenderEvents & { question: (text: string) => void; speaking: (now: boolean) => void },
   ) {
-    this.sender = new Sender(api, on);
+    this.sender = new Sender(api, { ...on, finished: (message) => this.finish(message) });
   }
 
   async start(teller: string | undefined, language: Language): Promise<void> {
@@ -139,6 +146,7 @@ export class Conversation {
     this.context.createMediaStreamSource(this.stream).connect(mic);
     this.lock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
     if (!this.muted) await this.ask();
+    if (this.stopped) return;
     this.timer = setInterval(() => {
       const quiet = !this.cutter.speaking && Date.now() - this.lastSound > THINKING_TIME;
       if (!this.muted && this.answered && quiet && this.sender.isIdle) void this.ask();
@@ -162,6 +170,14 @@ export class Conversation {
     this.on.speaking(false);
   }
 
+  private finish(message: string): void {
+    if (!this.stopped) {
+      this.cutter.reset();
+      this.stop();
+    }
+    this.on.finished(message);
+  }
+
   private async ask(): Promise<void> {
     if (this.asking) return;
     this.asking = true;
@@ -172,7 +188,8 @@ export class Conversation {
       this.on.question(q.text);
       // If they have started talking again, show the question but do not talk over them.
       if (q.audio && !this.cutter.speaking) await this.play(q.audio);
-    } catch {
+    } catch (e) {
+      if (e instanceof Finished) return this.finish(e.message);
       // A missed question is not worth interrupting the speaker for. The next pause tries again.
     } finally {
       this.asking = false;

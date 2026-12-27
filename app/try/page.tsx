@@ -18,8 +18,8 @@ export default function Try() {
       <div className="leaf">
         <h1>Talk to Vansh yourself</h1>
         <p>
-          Say who is in your family and watch the tree draw itself. Vansh asks a question after each answer. A trial is about eight
-          answers.
+          Say who is in your family and watch the tree draw itself. Vansh asks a question after each answer. A trial is
+          about twelve answers.
         </p>
         <p className="soft">Your recordings open only with the link you are about to get. Made-up names work just as well.</p>
         <StartForm trial />

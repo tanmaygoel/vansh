@@ -60,12 +60,18 @@ export function useConversation({ token, teller, language, onTree }: Options) {
       tree: onTree,
       unsent: report,
       speaking: setSpeaking,
+      finished: (message) => {
+        setError(message);
+        setState("idle");
+        setQuestion("");
+      },
     });
     talk.current = conversation;
     conversation.mute(muted);
     try {
       await conversation.start(teller, language);
-      setState("listening");
+      // The first question may already have found the trial finished.
+      if (!conversation.stopped) setState("listening");
     } catch (e) {
       conversation.stop();
       setError(micProblem(e));

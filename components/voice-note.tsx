@@ -45,7 +45,15 @@ export function VoiceNote({ token, people, language, onTree }: { token: string; 
       cutter.push(samples);
       cutter.flush();
       if (pieces.length === 0) throw new Error("No speech was found in that recording.");
-      const next = new Sender(`/api/f/${token}`, { line: (l) => setLines((all) => [...all, l]), tree: onTree, unsent: report });
+      const next = new Sender(`/api/f/${token}`, {
+        line: (l) => setLines((all) => [...all, l]),
+        tree: onTree,
+        unsent: report,
+        finished: (message) => {
+          setError(message);
+          setState("idle");
+        },
+      });
       sender.current = next;
       await next.open({ teller: form.get("teller") as string, language, kind: "upload" });
       for (const piece of pieces) next.add(piece);
