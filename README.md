@@ -24,6 +24,7 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - Short follow-up questions, spoken aloud, chosen from what the tree is missing
 - Anything unclear is asked back to the speaker and not saved
 - A link for each relative that opens like a phone call: answer, hear one question, and talk. No account (`app/call/`)
+- Typing instead of talking, for anyone who cannot speak just now: write an answer in Hindi, English or a mix, or pick a relation and give a name. A picked relation goes on the tree by rule, with no model (`lib/family/pick.ts`)
 - WhatsApp voice notes and other recordings, added as if they had been said on the page
 - A tick on everyone a relative has checked. What the AI heard can be corrected or removed
 - The tree is an open ledger: each fold is a generation, and each person is drawn as an object from their own story, chosen by code from the words said about them (`lib/family/emblems.ts`)

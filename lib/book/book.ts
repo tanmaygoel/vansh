@@ -8,8 +8,8 @@ export interface Telling {
   texts: { language: string; text: string }[];
   teller: string;
   tellerNative: string;
-  /** Where the QR code goes. */
-  listen: string;
+  /** Where the QR code goes. Null when the story was typed. */
+  listen: string | null;
 }
 
 export interface Chapter {
@@ -42,7 +42,7 @@ export interface BookInput {
   stories: Story[];
   tellerOf: (story: Story) => string;
   otherText: (story: Story) => { language: string; text: string } | null;
-  listen: (story: Story) => string;
+  listen: (story: Story) => string | null;
 }
 
 /** Every named person, oldest generation first. Each story is printed once, with the first person it is about. */

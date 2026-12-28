@@ -106,7 +106,7 @@ describe.each([
     }
     await db.deleteFamily(gone.family.id);
     const left = (i: number, { hash, family }: typeof gone) =>
-      Promise.all([db.familyByToken(hash), db.inviteByToken(heard[i]!.token_hash), db.clip(family.id, heard[i]!.c.id), db.audio(heard[i]!.path), db.audio(heard[i]!.c.storage_path)]);
+      Promise.all([db.familyByToken(hash), db.inviteByToken(heard[i]!.token_hash), db.clip(family.id, heard[i]!.c.id), db.audio(heard[i]!.path), db.audio(heard[i]!.c.storage_path!)]);
     expect(await left(0, gone)).toEqual([null, null, null, null, null]);
     expect((await db.tree(gone.family.id)).people).toEqual([]);
     expect(await left(1, kept)).not.toContain(null);
@@ -152,6 +152,14 @@ describe.each([
     expect(await db.clip(family.id, c.id)).not.toBeNull();
   });
 
+  it("keeps an answer that was typed, with no recording", async () => {
+    const { family, session, me } = await begin();
+    const c: Clip = { id: randomUUID(), family_id: family.id, session_id: session.id, storage_path: null, transcript: "mere tau Ramesh", words: [], language: "en-IN", understood: false };
+    await db.saveClip(c, null);
+    expect(await db.clip(family.id, c.id)).toMatchObject({ storage_path: null, transcript: "mere tau Ramesh" });
+    expect(await db.clipTexts(family.id, [c.id])).toMatchObject([{ typed: true, teller_person: me.id }]);
+  });
+
   it("records a clip only once", async () => {
     const { say, family } = await begin();
     const { c, plan, saved } = await say("mama", "Vinod");
@@ -174,7 +182,7 @@ describe.each([
     expect(await db.story(family.id, id)).toMatchObject({ text: "दुकान", translations: { "en-IN": "A shop", "mr-IN": "दुकान होते" } });
     expect(await db.story(randomUUID(), id)).toBeNull();
     expect(await db.clipTexts(family.id, [c.id])).toEqual([
-      { id: c.id, transcript: c.transcript, words: c.words, language: "hi-IN", teller_person: me.id },
+      { id: c.id, transcript: c.transcript, words: c.words, typed: false, language: "hi-IN", teller_person: me.id },
     ]);
   });
 
@@ -231,7 +239,7 @@ describe.each([
     expect(await db.clip(a.family.id, c.id)).toMatchObject({ transcript: "मेरे ताऊ", words: c.words, understood: false });
     expect(await db.clip(b.family.id, c.id)).toBeNull();
     expect(await db.session(b.family.id, a.session.id)).toBeNull();
-    expect((await db.audio(c.storage_path))?.byteLength).toBe(8);
+    expect((await db.audio(c.storage_path!))?.byteLength).toBe(8);
   });
 
   it("returns the latest clips, oldest first", async () => {

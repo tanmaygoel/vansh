@@ -51,7 +51,7 @@ export async function heardStory(code: string): Promise<Heard | null> {
     teller: teller ? displayName(teller) : "",
     moment: { ...moment, start: null, end: null, words: moment.words.map((w) => ({ ...w, start: earlier(w.start), end: earlier(w.end) })) },
     texts: other ? { [to]: other } : {},
-    sound: `/listen/${code}/audio`,
+    sound: moment.typed ? "" : `/listen/${code}/audio`,
     isDemo: false,
   };
 }
@@ -69,7 +69,7 @@ async function storyClip(code: string) {
 export async function storySound(code: string): Promise<{ path: string; range: [number, number] | null } | null> {
   const found = await storyClip(code);
   const clip = found && (await store().clip(found.family_id, found.story.clip_id));
-  if (!clip) return null;
+  if (!found || !clip?.storage_path) return null;
   const tree = await store().tree(found.family_id);
   const moment = momentsFor(found.story.people[0] ?? "", tree, [found.story], [found.clip]).find((m) => m.id === found.story.id);
   return { path: clip.storage_path, range: moment?.start != null && moment.end != null ? [Math.max(0, moment.start - EDGE), moment.end + EDGE] : null };

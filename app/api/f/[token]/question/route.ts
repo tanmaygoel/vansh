@@ -12,7 +12,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   try {
     const family = await openFamily((await params).token);
     if (!family) return fail(404, "This family link does not work.");
-    const { session: sessionId } = ((await req.json().catch(() => null)) ?? {}) as { session?: unknown };
+    const { session: sessionId, silent } = ((await req.json().catch(() => null)) ?? {}) as { session?: unknown; silent?: unknown };
     const db = store();
     const session = isUuid(sessionId) ? await db.session(family.id, sessionId) : null;
     if (!session) return fail(404, "This conversation has ended. Please start again.");
@@ -38,8 +38,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     );
     if (!question) return Response.json({ text: null, audio: null });
 
+    // Whoever is typing reads the question.
     // A question that cannot be spoken is still shown, so the conversation goes on.
-    const audio = await speak(question.text, session.language).catch((e: unknown) => {
+    const audio = silent === true ? null : await speak(question.text, session.language).catch((e: unknown) => {
       console.error(e instanceof Error ? e.message : "Speech failed");
       return null;
     });

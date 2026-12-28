@@ -3,16 +3,19 @@
 import { useState } from "react";
 import { displayName, type Person, type Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
+import { TypeAnswer } from "./type-answer";
 import { Unsent, useConversation } from "./use-conversation";
 
 interface Props {
   token: string;
   teller: Person;
   language: Language;
+  tree: Tree;
   onTree: (tree: Tree) => void;
 }
 
-export function Talk({ token, teller, language, onTree }: Props) {
+export function Talk({ token, teller, language, tree, onTree }: Props) {
+  const [typing, setTyping] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const { state, question, lines, speaking, unsent, error, muted, start, stop, toggleMute, sender } = useConversation({
     token,
@@ -22,6 +25,13 @@ export function Talk({ token, teller, language, onTree }: Props) {
   });
 
   const name = displayName(teller);
+  if (typing) {
+    return (
+      <section className="talk" aria-label="Conversation">
+        <TypeAnswer token={token} person={teller} chosen language={language} tree={tree} onTree={onTree} onDone={() => setTyping(false)} />
+      </section>
+    );
+  }
   return (
     <section className="talk" aria-label="Conversation">
       {state === "idle" ? (
@@ -35,6 +45,12 @@ export function Talk({ token, teller, language, onTree }: Props) {
           <button className="button" onClick={start} disabled={!agreed || unsent.count > 0}>
             Talk with {name}
           </button>
+          <div className="instead">
+            <button className="button plain" onClick={() => setTyping(true)} disabled={unsent.count > 0}>
+              Type instead
+            </button>
+            <p className="soft fine">No microphone needed. What you type is kept for the family, and is sent to Sarvam to be read.</p>
+          </div>
         </>
       ) : (
         <>

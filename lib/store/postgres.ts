@@ -127,7 +127,7 @@ export function postgresStore(query: Query, files: Files): Store {
     },
     clipTexts: (familyId, ids) =>
       all<ClipText>(
-        `select c.id, c.transcript, c.words, c.language, s.teller_person from clips c join sessions s on s.id = c.session_id
+        `select c.id, c.transcript, c.words, c.language, c.storage_path is null as typed, s.teller_person from clips c join sessions s on s.id = c.session_id
          where c.family_id = $1 and c.id = any($2::uuid[]) order by c.seq`,
         familyId,
         ids,
@@ -168,7 +168,7 @@ export function postgresStore(query: Query, files: Files): Store {
     },
     async saveClip(c, audio) {
       // The recording goes first: a transcript must never exist without the voice behind it.
-      await files.put(c.storage_path, audio);
+      if (c.storage_path && audio) await files.put(c.storage_path, audio);
       await query(
         `insert into clips (id, family_id, session_id, storage_path, transcript, words, language)
          values ($1, $2, $3, $4, $5, $6::jsonb, $7) on conflict (id) do nothing`,

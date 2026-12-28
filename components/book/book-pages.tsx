@@ -28,8 +28,8 @@ const list = new Intl.ListFormat("en-GB");
 
 /** The words the book itself uses. A family whose language is not here yet reads them in English. */
 const WORDS = {
-  "hi-IN": { family: "परिवार", hear: (n: string) => `${n} की आवाज़ में सुनिए`, signatures: "हस्ताक्षर", right: "हमने यह बही पढ़ी और सही पाई।", thumb: "अँगूठा", later: "आगे की बात", volume: "बही पहली", samvat: "संवत" },
-  en: { family: "The family", hear: (n: string) => `Hear ${n} tell this`, signatures: "Signatures", right: "", thumb: "Thumb", later: "Written later", volume: "First book", samvat: "Samvat" },
+  "hi-IN": { family: "परिवार", hear: (n: string) => `${n} की आवाज़ में सुनिए`, wrote: (n: string) => `${n} के शब्दों में`, signatures: "हस्ताक्षर", right: "हमने यह बही पढ़ी और सही पाई।", thumb: "अँगूठा", later: "आगे की बात", volume: "बही पहली", samvat: "संवत" },
+  en: { family: "The family", hear: (n: string) => `Hear ${n} tell this`, wrote: (n: string) => `Written by ${n}`, signatures: "Signatures", right: "", thumb: "Thumb", later: "Written later", volume: "First book", samvat: "Samvat" },
 };
 
 function Heading({ chapter: c }: { chapter: Chapter }) {
@@ -153,8 +153,14 @@ export function BookPages({ book, tree, reader, language, bleed, invented = fals
                 </p>
               )}
               <footer>
-                <Qr url={s.listen} label={`Hear ${s.teller} tell this story`} />
-                <p>{t.hear(hindi ? s.tellerNative : s.teller)}</p>
+                {s.listen ? (
+                  <>
+                    <Qr url={s.listen} label={`Hear ${s.teller} tell this story`} />
+                    <p>{t.hear(hindi ? s.tellerNative : s.teller)}</p>
+                  </>
+                ) : (
+                  <p>{t.wrote(hindi ? s.tellerNative : s.teller)}</p>
+                )}
               </footer>
             </article>
           ))}

@@ -42,7 +42,8 @@ export interface Clip {
   id: string;
   family_id: string;
   session_id: string;
-  storage_path: string;
+  /** Null when the answer was typed. */
+  storage_path: string | null;
   transcript: string;
   words: Word[];
   language: string;
@@ -91,7 +92,8 @@ export interface Store {
   clip(familyId: string, id: string): Promise<Clip | null>;
   /** Oldest first. */
   recentClips(sessionId: string, count: number): Promise<Clip[]>;
-  saveClip(clip: Clip, audio: ArrayBuffer): Promise<void>;
+  /** The sound is null when the answer was typed. */
+  saveClip(clip: Clip, audio: ArrayBuffer | null): Promise<void>;
   /** All or nothing. False when this clip was already recorded. */
   commit(clip: Clip, plan: Plan): Promise<boolean>;
   /** Oldest first. */

@@ -26,6 +26,7 @@ export async function familyBook(family: Family, asked: string | undefined): Pro
     // A story that cannot be translated now is still printed as it was told.
     Promise.all(stories.map((s) => readStory(family.id, s.id, otherLanguage(s.language)).catch(() => null))),
   ]);
+  const typed = new Set(clips.filter((c) => c.typed).map((c) => c.id));
   const teller = new Map(clips.map((c) => [c.id, c.teller_person]));
   const other = new Map(stories.map((s, i) => [s.id, others[i]]));
   const book = makeBook({
@@ -39,7 +40,7 @@ export async function familyBook(family: Family, asked: string | undefined): Pro
       const text = other.get(s.id);
       return text ? { language: otherLanguage(s.language), text } : null;
     },
-    listen: (s) => `${siteUrl()}/listen/${codes.get(s.id)}`,
+    listen: (s) => (typed.has(s.clip_id) ? null : `${siteUrl()}/listen/${codes.get(s.id)}`),
   });
   return { book, tree, reader, language };
 }

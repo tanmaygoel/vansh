@@ -76,7 +76,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
         <h1>{name}</h1>
       </header>
       <div className="leaf desk">
-        {teller && <Talk token={token} teller={teller} language={language} onTree={show} />}
+        {teller && <Talk token={token} teller={teller} language={language} tree={tree} onTree={show} />}
         {tree.people.length > 1 && (
           <div className="more">
             <details>

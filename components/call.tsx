@@ -6,6 +6,7 @@ import type { Language } from "@/lib/languages";
 import { post } from "@/lib/post";
 import { FamilyTree } from "./family-tree";
 import { familySource } from "./person-panel";
+import { TypeAnswer } from "./type-answer";
 import { Unsent, useConversation } from "./use-conversation";
 
 interface Props {
@@ -34,6 +35,9 @@ const HINDI = {
   added: (names: string) => `आपने परिवार में ${names} को जोड़ा। यह रहा आपका परिवार, आपकी नज़र से।`,
   kept: "आपकी आवाज़ अब परिवार के पास है। यह रहा आपका परिवार, आपकी नज़र से।",
   more: "कुछ और बताइए",
+  type: "लिखकर बताइए",
+  typeConsent: "आप जो लिखेंगे वह आपके परिवार के पास रहेगा, और पढ़ने के लिए Sarvam को भेजा जाएगा।",
+  wrote: "आपकी बात अब परिवार के पास है। यह रहा आपका परिवार, आपकी नज़र से।",
 };
 const ENGLISH: typeof HINDI = {
   asks: (name) => `has a question for you, ${name}`,
@@ -51,6 +55,9 @@ const ENGLISH: typeof HINDI = {
   added: (names) => `You added ${names} to the family. Here is the tree as you see it.`,
   kept: "Your voice is now part of the family. Here is the tree as you see it.",
   more: "Say something more",
+  type: "Type instead",
+  typeConsent: "What you type is kept by your family, and is sent to Sarvam to be read.",
+  wrote: "What you wrote is now with the family. Here is the tree as you see it.",
 };
 
 const Handset = ({ down = false }: { down?: boolean }) => (
@@ -62,7 +69,8 @@ const Handset = ({ down = false }: { down?: boolean }) => (
 /** A link that opens like an incoming call: answer, hear one question, and talk. */
 export function Call({ token, family, person, question: first, language, initialTree }: Props) {
   const [tree, setTree] = useState(initialTree);
-  const [stage, setStage] = useState<"ringing" | "later" | "talking" | "done">("ringing");
+  const [stage, setStage] = useState<"ringing" | "later" | "talking" | "typing" | "done">("ringing");
+  const [wrote, setWrote] = useState(false);
   const before = useRef(new Set(initialTree.people.map((p) => p.id)));
   const source = useMemo(() => familySource(token), [token]);
   const talk = useConversation({ token, language, onTree: setTree });
@@ -83,11 +91,38 @@ export function Call({ token, family, person, question: first, language, initial
         </header>
         <div className="leaf">
           <Unsent unsent={talk.unsent} sender={talk.sender} />
-          <p lang={lang}>{talk.lines.length === 0 ? t.nothing : added.length ? t.added(added.map(isHindi ? nativeName : displayName).join(", ")) : t.kept}</p>
+          <p lang={lang}>{talk.lines.length === 0 && !wrote ? t.nothing : added.length ? t.added(added.map(isHindi ? nativeName : displayName).join(", ")) : talk.lines.length ? t.kept : t.wrote}</p>
           <button className="button plain" onClick={() => setStage("ringing")}>
             {t.more}
           </button>
           <FamilyTree tree={tree} rootId={person.id} fresh={new Set(added.map((p) => p.id))} source={source} onTree={setTree} startIn={language} />
+        </div>
+      </main>
+    );
+  }
+
+  if (stage === "typing") {
+    return (
+      <main className="page narrow">
+        <header className="top">
+          <span className="brand">
+            वंश <b>Vansh</b>
+          </span>
+          <h1>{family}</h1>
+        </header>
+        <div className="leaf" lang={lang}>
+          <TypeAnswer
+            token={token}
+            person={person}
+            chosen={false}
+            language={language}
+            tree={tree}
+            first={first}
+            inHindi={isHindi}
+            onTree={setTree}
+            onAnswer={() => setWrote(true)}
+            onDone={() => setStage("done")}
+          />
         </div>
       </main>
     );
@@ -158,6 +193,10 @@ export function Call({ token, family, person, question: first, language, initial
             </button>
           </div>
           <p className="fine">{t.consent}</p>
+          <button className="button outline" onClick={() => setStage("typing")}>
+            {t.type}
+          </button>
+          <p className="fine">{t.typeConsent}</p>
         </div>
       )}
     </main>

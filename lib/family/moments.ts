@@ -3,12 +3,13 @@ import { nameKey, normalise } from "./names";
 import { relationsFrom } from "./relations";
 import type { Person, Story, Tree, Word } from "./types";
 
-/** A recording and who was talking. */
+/** A recording or a typed answer, and whose words they are. */
 export interface ClipText {
   id: string;
   transcript: string;
   words: Word[];
   language: string;
+  typed?: boolean;
   teller_person: string;
 }
 
@@ -25,6 +26,8 @@ export interface Moment {
   language: string;
   teller: string;
   clip_id: string;
+  /** There is no recording to play. */
+  typed: boolean;
   /** Null when the words were not timed. The whole recording is played then. */
   start: number | null;
   end: number | null;
@@ -88,7 +91,7 @@ export function momentsFor(personId: string, tree: Tree, stories: Story[], clips
     const words = nameWords(range ? clip.words.slice(range[0], range[1] + 1) : clip.words, tree.people, about, callsOf(tree, clip.teller_person));
     const [start, end] = [words.find((w) => w.start !== null)?.start ?? null, words.findLast((w) => w.end !== null)?.end ?? null];
     const whole = !range || start === null || end === null;
-    return { id, kind, text, language: clip.language, teller: clip.teller_person, clip_id: clip.id, start: whole ? null : start, end: whole ? null : end, words };
+    return { id, kind, text, language: clip.language, teller: clip.teller_person, clip_id: clip.id, typed: !!clip.typed, start: whole ? null : start, end: whole ? null : end, words };
   };
 
   const told = stories.flatMap((s) => {

@@ -194,6 +194,20 @@ input, select, textarea {
 .more details { border-top: 1px solid var(--edge); }
 .more summary { min-height: 3rem; padding: .6rem 0; font-weight: 600; cursor: pointer; }
 .more form { padding-bottom: 1.5rem; }
+.typing { display: grid; gap: 1.5rem; max-width: 36rem; }
+.typing h3 { font-size: 1.15rem; }
+.pick { padding-top: 1.25rem; border-top: 1px solid var(--edge); }
+.pick fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pick legend { padding: 0 0 .5rem; font-weight: 600; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr)); gap: .4rem; }
+.typing [role="status"]:empty { display: none; }
+.picks label { position: relative; gap: 0; align-content: center; min-height: 3.5rem; padding: .4rem .6rem; border: 1.5px solid var(--line); border-radius: .6rem; background: var(--card); font-weight: 400; cursor: pointer; }
+.picks input { position: absolute; inset: 0; min-height: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.picks span { color: var(--soft); font-size: .85rem; line-height: 1.25; }
+.picks label:has(:checked) { border-color: var(--madder); background: var(--madder); color: #fff; }
+.picks label:has(:checked) span { color: inherit; }
+.picks label:has(:focus-visible) { outline: 3px solid var(--indigo); outline-offset: 2px; }
+.instead { display: grid; gap: .4rem; }
 .delete { justify-self: start; max-width: 36rem; padding: .25rem 1.1rem; background: var(--paper); border-radius: .25rem; }
 .delete summary { min-height: 3rem; padding: .6rem 0; font-weight: 600; cursor: pointer; }
 .delete .made { padding-bottom: 1.1rem; }
@@ -224,7 +238,7 @@ input, select, textarea {
 .answer.no span { background: #4a0f0b; }
 .call .alert { font-weight: 600; }
 .button.light { background: var(--cream); color: var(--madder-dark); }
-.stack .button.light { justify-self: center; }
+.stack .button { justify-self: center; }
 .button.light:hover { background: #fff; }
 .call :focus-visible, .top :focus-visible, .toolbar :focus-visible { outline-color: var(--cream); }
 @media (prefers-reduced-motion: no-preference) {

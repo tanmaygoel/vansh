@@ -103,7 +103,7 @@ export function memoryStore(): Store {
     async clipTexts(familyId, ids) {
       return [...clips.values()]
         .filter((c) => c.family_id === familyId && ids.includes(c.id))
-        .map(({ id, transcript, words, language, session_id }) => ({ id, transcript, words, language, teller_person: sessions.get(session_id)!.teller_person }));
+        .map(({ id, transcript, words, language, session_id, storage_path }) => ({ id, transcript, words, language, typed: !storage_path, teller_person: sessions.get(session_id)!.teller_person }));
     },
     async createInvite(i) {
       invites.set(i.token_hash, { ...i, opened_at: null });
@@ -138,7 +138,7 @@ export function memoryStore(): Store {
     },
     async saveClip(clip, audio) {
       if (clips.has(clip.id)) return;
-      files.set(clip.storage_path, audio);
+      if (clip.storage_path && audio) files.set(clip.storage_path, audio);
       clips.set(clip.id, structuredClone(clip));
     },
     async commit(clip, plan) {

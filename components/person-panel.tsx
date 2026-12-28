@@ -207,7 +207,7 @@ export function StoryCard({ moment, teller, source, player, readIn }: { moment: 
         <p lang={language}>{texts[language] ?? (error || "Translating…")}</p>
       )}
       <div className="buttons">
-        <PlayButton id={voice} player={player} url={source.recording(moment.clip_id)} moment={moment}>
+        <PlayButton id={voice} player={player} url={moment.typed ? null : source.recording(moment.clip_id)} moment={moment}>
           {`Hear ${teller}`}
         </PlayButton>
         {!isOriginal && texts[language] && (
@@ -216,6 +216,7 @@ export function StoryCard({ moment, teller, source, player, readIn }: { moment: 
           </PlayButton>
         )}
       </div>
+      {moment.typed && <p className="soft fine">Written by {teller}</p>}
       {!isOriginal && <p className="soft fine">Translated by Sarvam 105B.{source.readAloud(moment.id, language as Language) && " Read aloud by a computer voice."}</p>}
     </article>
   );
@@ -315,9 +316,10 @@ export function PersonPanel({ person, tree, relation, viewer, source, readIn, on
           {said.map((m) => (
             <div key={m.id} className="quote">
               {player.playing?.key === m.id ? <Spoken moment={m} at={player.playing.word} /> : <p lang={m.language}>{m.text}</p>}
-              <PlayButton id={m.id} player={player} url={source.recording(m.clip_id)} moment={m}>
+              <PlayButton id={m.id} player={player} url={m.typed ? null : source.recording(m.clip_id)} moment={m}>
                 {`Hear ${nameOf(m.teller)}`}
               </PlayButton>
+              {m.typed && <p className="soft fine">Written by {nameOf(m.teller)}</p>}
             </div>
           ))}
         </section>
