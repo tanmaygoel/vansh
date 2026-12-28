@@ -9,6 +9,8 @@ export type Query = (text: string, params: unknown[]) => Promise<Record<string, 
 export interface Files {
   put(path: string, data: ArrayBuffer): Promise<void>;
   get(path: string): Promise<ArrayBuffer | null>;
+  /** Deletes every file whose path starts with this. */
+  removeAll(folder: string): Promise<void>;
 }
 
 const PERSON = "id, names, nicknames, gender, living, place, birth_year, death_year, is_placeholder, confirmed, clip_id, evidence";
@@ -60,6 +62,13 @@ export function postgresStore(query: Query, files: Files): Store {
          where token_hash = $1 or id = (select family_id from invites where token_hash = $1)`,
         hash,
       ),
+    async deleteFamily(id) {
+      await files.removeAll(`${id}/`);
+      // The other tables go with it.
+      await query("delete from families where id = $1", [id]);
+      // Someone may have been talking on another phone meanwhile.
+      await files.removeAll(`${id}/`);
+    },
     async tree(id) {
       // One statement, so people and links always come from the same moment.
       const row = await one<{ tree: Tree }>(

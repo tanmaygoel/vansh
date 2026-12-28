@@ -63,6 +63,8 @@ export interface Store {
   unspend(familyId: string): Promise<void>;
   /** Opens with the family link, or with a link made for one relative. */
   familyByToken(tokenHash: string): Promise<Family | null>;
+  /** Deletes everything the family has, recordings first. If that fails, the family is still there to delete again. */
+  deleteFamily(familyId: string): Promise<void>;
   tree(familyId: string): Promise<Tree>;
   /** Saves what a relative checked or corrected, and marks the person as confirmed. */
   confirmPerson(familyId: string, id: string, facts: Facts): Promise<boolean>;

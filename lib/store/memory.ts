@@ -51,6 +51,14 @@ export function memoryStore(): Store {
     async familyByToken(hash) {
       return [...families.values()].find((f) => f.token_hash === hash) ?? families.get(invites.get(hash)?.family_id ?? "") ?? null;
     },
+    async deleteFamily(id) {
+      for (const path of files.keys()) if (path.startsWith(`${id}/`)) files.delete(path);
+      for (const [key, s] of sessions) if (s.family_id === id) for (const map of [sessions, questions, invitedTo]) map.delete(key);
+      for (const [key, c] of clips) if (c.family_id === id) clips.delete(key);
+      for (const [key, i] of invites) if (i.family_id === id) invites.delete(key);
+      for (const s of stories.get(id) ?? []) translations.delete(s.id);
+      for (const map of [families, trees, stories]) map.delete(id);
+    },
     async tree(id) {
       return structuredClone(trees.get(id) ?? { people: [], links: [], orders: [] });
     },

@@ -19,6 +19,9 @@ async function realPostgres(): Promise<Store> {
   const files: Files = {
     put: async (path, data) => void saved.set(path, data),
     get: async (path) => saved.get(path) ?? null,
+    removeAll: async (folder) => {
+      for (const path of saved.keys()) if (path.startsWith(folder)) saved.delete(path);
+    },
   };
   return postgresStore(async (text, params) => (await db.query<Record<string, unknown>>(text, params)).rows, files);
 }
@@ -61,7 +64,7 @@ describe.each([
         id: randomUUID(),
         family_id: family.id,
         session_id: session.id,
-        storage_path: `${randomUUID()}.wav`,
+        storage_path: `${family.id}/${randomUUID()}.wav`,
         transcript: "मेरे ताऊ",
         words: [{ w: "मेरे", start: 0, end: 0.4 }],
         language: "hi-IN",
@@ -88,6 +91,27 @@ describe.each([
     expect(await db.familyByToken(hash)).toMatchObject({ id: family.id, name: "Test", languages: ["hi-IN"] });
     expect(await db.familyByToken("wrong")).toBeNull();
     expect((await db.tree(family.id)).people).toEqual([me]);
+  });
+
+  it("deletes a family with everything in it, and no other", async () => {
+    const [gone, kept] = [await begin(), await begin()];
+    const heard: { c: Clip; path: string; token_hash: string }[] = [];
+    for (const { say, family } of [gone, kept]) {
+      const { c, plan } = await say("chacha", "Ramesh");
+      const path = `${family.id}/read/story.mp3`;
+      await db.saveAudio(path, new ArrayBuffer(8));
+      const token_hash = randomUUID();
+      await db.createInvite({ id: randomUUID(), family_id: family.id, token_hash, person: named(plan.tree, "Ramesh").id, question: "Where?" });
+      heard.push({ c, path, token_hash });
+    }
+    await db.deleteFamily(gone.family.id);
+    const left = (i: number, { hash, family }: typeof gone) =>
+      Promise.all([db.familyByToken(hash), db.inviteByToken(heard[i]!.token_hash), db.clip(family.id, heard[i]!.c.id), db.audio(heard[i]!.path), db.audio(heard[i]!.c.storage_path)]);
+    expect(await left(0, gone)).toEqual([null, null, null, null, null]);
+    expect((await db.tree(gone.family.id)).people).toEqual([]);
+    expect(await left(1, kept)).not.toContain(null);
+    // Deleting again does nothing.
+    await db.deleteFamily(gone.family.id);
   });
 
   it("reads back exactly the tree it was given", async () => {

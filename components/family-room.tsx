@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
@@ -7,6 +8,7 @@ import { familySource } from "./person-panel";
 import { Talk } from "./talk";
 import { VoiceNote } from "./voice-note";
 import { AskRelative } from "./ask-relative";
+import { DeleteFamily } from "./delete-family";
 import { FamilyTree } from "./family-tree";
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
 
 export function FamilyRoom({ token, name, language, initialTree }: Props) {
   const [tree, setTree] = useState(initialTree);
+  const [deleted, setDeleted] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const known = useRef(new Set(initialTree.people.map((p) => p.id)));
 
@@ -50,6 +53,20 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
   const named = tree.people.filter((p) => !p.is_placeholder);
   const source = useMemo(() => familySource(token), [token]);
 
+  if (deleted) {
+    return (
+      <main className="page narrow">
+        <div className="leaf">
+          <h1>{name} is deleted</h1>
+          <p>The tree, the stories and the recordings are gone.</p>
+          <Link className="button" href="/">
+            Go to the front page
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="page">
       <header className="top">
@@ -80,6 +97,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
       <div className="leaf">
         <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} onTree={show} startIn={language} />
       </div>
+      <DeleteFamily token={token} name={name} onDeleted={() => setDeleted(true)} />
     </main>
   );
 }
