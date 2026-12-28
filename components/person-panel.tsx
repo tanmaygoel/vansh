@@ -64,8 +64,11 @@ interface Playing {
 
 const SILENCE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 
-/** Plays one sound at a time, and says which word is being spoken. */
-export function usePlayer(onLight: (people: Set<string>) => void) {
+/** Stops whichever player on the page is speaking, so that two voices are never heard together. */
+let hush: (() => void) | undefined;
+
+/** Plays one sound at a time, and says which word is being spoken. `onHush` runs when another player on the page takes over. */
+export function usePlayer(onLight: (people: Set<string>) => void, onHush?: () => void) {
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [error, setError] = useState("");
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -78,17 +81,24 @@ export function usePlayer(onLight: (people: Set<string>) => void) {
     setPlaying(null);
     onLight(new Set());
   }, [onLight]);
+  const yieldTo = useCallback(() => {
+    stop();
+    onHush?.();
+  }, [stop, onHush]);
 
   useEffect(() => {
     const made = files.current;
     return () => {
+      if (hush === yieldTo) hush = undefined;
       stop();
       for (const url of made.values()) URL.revokeObjectURL(url);
     };
-  }, [stop]);
+  }, [stop, yieldTo]);
 
-  /** Runs `then` only if the sound reaches its end, not if it is stopped. */
-  async function play(key: string, url: string, moment?: Moment, then?: () => void) {
+  /** Runs `then` only if the sound reaches its end, not if it is stopped, and `otherwise` in place of an error if it cannot be played. */
+  async function play(key: string, url: string, moment?: Moment, then?: () => void, otherwise?: () => void) {
+    if (hush !== yieldTo) hush?.();
+    hush = yieldTo;
     stop();
     const mine = turn.current;
     setError("");
@@ -119,7 +129,8 @@ export function usePlayer(onLight: (people: Set<string>) => void) {
     } catch (e) {
       if (mine !== turn.current) return;
       stop();
-      setError((e as Error).message);
+      if (otherwise) otherwise();
+      else setError((e as Error).message);
       return;
     }
 

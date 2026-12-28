@@ -8,7 +8,7 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 
 **[Open Vansh](https://vansh-orpin.vercel.app)** · [Start your own family](https://vansh-orpin.vercel.app/start), no sign-up · [Read the printed book](https://vansh-orpin.vercel.app/demo/book) · [Watch the tree draw itself](docs/tree-draws-itself.mp4) (40 seconds, silent)
 
-![The front page of Vansh, with the red cloth book of the invented Kesari family](docs/front-page.png)
+![The front page of Vansh: a small tree of the invented Kesari family, with Vansh asking Mohan his father’s name](docs/front-page.png)
 
 ![Kiran is bua to Mohan, nanad to Pushpa, beti to Harinarayan and dada ki behen to Tara](docs/four-names.png)
 
@@ -17,7 +17,8 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - Talk to the page and watch people appear on the tree
 - Relations placed by fixed rules: "mere tau Ramesh" adds Ramesh as the older brother of the speaker's father, with an unnamed father in between until someone names him
 - Relation words from anyone's side, on both sides of the family and through marriage, in Hindi, English, Marathi, Gujarati, Punjabi and Bengali. Each language is one table over the same rules (`lib/family/relations/`)
-- The home page opens with the printed book. One tap below it plays the demo conversation, and each person joins the tree at the moment their name is spoken (`components/demo-family.tsx`)
+- The home page opens with a short conversation. One tap plays three questions and answers, and each person joins the tree at the moment their name is spoken. The questions, the places and the relation words come from the same rules as in a real family (`lib/intro.ts`, `components/intro.tsx`)
+- Further down, one tap plays ten stories, and the whole family appears in the same way (`components/demo-family.tsx`)
 - A demo family on the home page, with computer-made voices, that works without a microphone (`lib/demo.ts`, voices made at build time by `scripts/demo-voices.ts`)
 - Tap a person to hear the real recording. Each word is marked as it is spoken, and people light up on the tree when they are named. Stories can be read and heard in Hindi or English
 - Open to everyone, with no account or passcode. Daily limits for each family, each network and the whole site keep one visitor from using up the Sarvam credits (`lib/limits.ts`)

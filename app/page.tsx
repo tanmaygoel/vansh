@@ -2,14 +2,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { DemoFamily } from "@/components/demo-family";
 import { EmblemArt } from "@/components/emblem";
+import { Intro } from "@/components/intro";
 import { DEMO_FAMILY, demoTree } from "@/lib/demo";
-import { demoStories, demoTelling } from "@/lib/demo-voices";
+import { demoStories, demoTelling, introWithVoices } from "@/lib/demo-voices";
+import { MERGE_AT, NEW_AT } from "@/lib/family/match";
 import { relationsFrom } from "@/lib/family/relations";
+import { displayName } from "@/lib/family/types";
+import { SENTENCE, sentenceSteps } from "@/lib/intro";
 import book from "./book.webp";
 import call from "./call.webp";
-import storyPage from "./page.webp";
 
 export const dynamic = "force-static";
+
+const CODE = "https://github.com/tanmaygoel/vansh";
+const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 /** What each person on the demo tree calls Kiran, worked out by the same rules as the tree. */
 function callsKiran() {
@@ -21,6 +27,7 @@ function callsKiran() {
 export default function Home() {
   const tree = demoTree();
   const kiran = tree.people.find((p) => p.names.latin === "Kiran")!;
+  const { pairs, next, nextEnglish } = sentenceSteps();
   return (
     <main className="page home">
       <header className="top">
@@ -28,59 +35,62 @@ export default function Home() {
           वंश <b>Vansh</b>
         </span>
         <nav className="prints">
-          <a href="#tree">The tree</a>
-          <a href="#how">How it works</a>
+          <a className="wide-only" href="#family">The tree</a>
+          <a href="#book">The book</a>
+          <a href="#sarvam">How it works</a>
         </nav>
       </header>
-      <div className="hero">
+
+      <Intro {...introWithVoices()}>
+        <h1>
+          <span>Your parents talk. </span>
+          <span>The family tree draws itself.</span>
+        </h1>
+        <p>
+          Vansh asks one question at a time, aloud, in their language. They answer the way they would tell you. There is nothing to type.
+        </p>
+      </Intro>
+
+      <section className="split" aria-labelledby="call">
         <div className="intro">
-          <h1>The family book nobody had time to write.</h1>
+          <h2 id="call">Then the rest of the family gets a call.</h2>
           <p>
-            Your parents tell the stories. Vansh writes them down, draws the tree and makes the book, with a code beside each story that
-            plays it in their voice.
+            Choose a relative, and Vansh suggests a question for them. Send it on WhatsApp. It opens like an incoming call: they answer,
+            hear the question and talk. No app, no account.
+          </p>
+          <blockquote lang="hi">
+            किरण जी, आपकी साइकिल में घंटी किसने लगवाई थी?
+            <footer lang="en">Kiran ji, who had the bell put on your bicycle?</footer>
+          </blockquote>
+          <p>What she says joins the same tree, in her own voice. Now there is something to ask her about on Sunday.</p>
+        </div>
+        <Image className="phone" src={call} alt="A call screen on a phone. The Kesari family is calling Kiran, with one question for her." sizes="18rem" />
+      </section>
+
+      <section className="whole" id="family" aria-labelledby="whole">
+        <div className="intro">
+          <h2 id="whole">Ten stories later, everyone is there.</h2>
+          <p>Tap a person to hear what was said about them. Every name keeps the recording it came from.</p>
+        </div>
+        <DemoFamily tree={tree} stories={demoStories()} {...demoTelling()} />
+      </section>
+
+      <section className="split" id="book" aria-labelledby="book-title">
+        <div className="intro">
+          <h2 id="book-title">The family book nobody had time to write.</h2>
+          <p>
+            It is printed like the registers that priests in Haridwar keep for families. Scan the code beside a story, and hear it in the
+            voice that told it.
           </p>
           <div className="buttons">
-            <Link className="button light" href="/demo/book">
+            <Link className="button outline" href="/demo/book">
               Open the book
-            </Link>
-            <Link className="button outline" href="/start">
-              Start your family
             </Link>
           </div>
         </div>
         <Link href="/demo/book" className="cover-image" aria-label={`Open the book of ${DEMO_FAMILY}`}>
-          <Image src={book} alt="A book bound in red cloth, beside a page with a story in blue ink and a square code" sizes="(min-width: 60rem) 32rem, 90vw" preload />
+          <Image src={book} alt="A book bound in red cloth, beside a page with a story in blue ink and a square code" sizes="(min-width: 60rem) 32rem, 90vw" />
         </Link>
-      </div>
-
-      <div id="tree" className="intro tree-intro">
-        <h2>They only have to talk. The tree draws itself.</h2>
-        <p>Hear Mohan remember his family, and watch each person appear as he says their name.</p>
-      </div>
-      <DemoFamily tree={tree} stories={demoStories()} {...demoTelling()} />
-
-      <section id="how" className="how" aria-labelledby="how-title">
-        <h2 id="how-title">A reason to call, and something to keep</h2>
-        <ol className="steps">
-          <li>
-            <h3>Your mother or father talks</h3>
-            <p>Vansh asks one question at a time, aloud, in their language. No typing, and no forms about birth dates.</p>
-            <blockquote lang="hi">
-              बुआ किरण गाँव की पहली लड़की थीं जिन्होंने साइकिल चलाई।
-              <footer lang="en">Kiran was the first girl in the village to ride a bicycle.</footer>
-            </blockquote>
-          </li>
-          <li>
-            <h3>Everyone else gets a call</h3>
-            <p>Send a link on WhatsApp. It opens like an incoming call with a question only they can answer. They need no app or account.</p>
-            <Image src={call} alt="A call screen on a phone, asking a relative a question in Hindi" sizes="16rem" />
-          </li>
-          <li>
-            <h3>It becomes a book</h3>
-            <p>Printed like the registers that priests in Haridwar keep for families. Scan a code beside a story to hear it in the voice that told it.</p>
-            <Image className="paper" src={storyPage} alt="A page of the book about Shanti, with her story in Hindi and English and a code to scan" sizes="16rem" />
-          </li>
-        </ol>
       </section>
 
       <section className="leaf calls" aria-labelledby="calls">
@@ -108,17 +118,58 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="leaf sentence" id="sarvam" aria-labelledby="sarvam-title">
+        <div className="about">
+          <h2 id="sarvam-title">What happens to one sentence</h2>
+          <p>Neela, Mohan&rsquo;s sister, is talking. She uses a pet name that nobody has mentioned before.</p>
+          <blockquote lang="hi">
+            {SENTENCE.text}
+            <footer lang="en">{SENTENCE.english}</footer>
+          </blockquote>
+        </div>
+        <ol>
+          <li>
+            <h3>Saaras hears it</h3>
+            <p>Sarvam&rsquo;s speech model writes down her words, each with its time, so that the name can light up as she says it.</p>
+          </li>
+          <li>
+            <h3>Sarvam 105B understands it</h3>
+            <p>
+              It finds a person, {SENTENCE.latin}, and a relation, tau. It has to quote the words it used, <q lang="hi">{SENTENCE.evidence}</q>, and
+              code checks that she said them.
+            </p>
+          </li>
+          <li>
+            <h3>Prism compares</h3>
+            <p>
+              Is {SENTENCE.latin} the {displayName(pairs[0]!.known)} who is already on the tree? At {percent(MERGE_AT)} or more they are one person, at{" "}
+              {percent(NEW_AT)} or less they are two. In between, Vansh asks her.
+            </p>
+          </li>
+          <li>
+            <h3>Rules place him</h3>
+            <p>A tau is a father&rsquo;s elder brother. This step is plain code. No model ever decides who is related to whom.</p>
+          </li>
+          <li>
+            <h3>Bulbul asks the next question</h3>
+            <p>
+              <span lang="hi">{next.text}</span> {nextEnglish}
+            </p>
+          </li>
+        </ol>
+      </section>
+
       <section className="end" aria-labelledby="end">
         <h2 id="end">Call them while you can.</h2>
         <div className="buttons">
           <Link className="button light" href="/start">
             Start your family
           </Link>
+          <a className="button outline" href={CODE}>
+            Read the code
+          </a>
         </div>
-        <p className="fine">
-          Built with Sarvam: Saaras hears, Sarvam 105B understands, Prism tells two people apart, and Bulbul asks the next question. A real
-          family opens only with its secret link.
-        </p>
+        <p className="fine">No account is needed. A real family opens only with its secret link.</p>
       </section>
     </main>
   );
