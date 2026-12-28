@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Change } from "@/lib/family/changes";
 import { applyChanges } from "@/lib/family/apply";
 import { holdsTreeTogether } from "@/lib/family/remove";
+import { LIMITS } from "@/lib/limits";
 import { memoryStore } from "@/lib/store/memory";
 import { postgresStore, type Files } from "@/lib/store/postgres";
 import type { Clip, Store } from "@/lib/store/types";
@@ -31,28 +32,29 @@ describe.each([
     db = await open();
   });
 
-  it("stops a trial at its limit, and stops new trials at theirs", async () => {
-    const limits = { uses: 2, aDay: 2, total: 5 };
-    const start = () =>
-      db.createTrial({ name: "Try", language: "hi-IN", token_hash: randomUUID() }, person(randomUUID(), "Mohan", { gender: "m" }), limits);
-    const trial = (await start())!;
-    expect((await db.tree(trial.id)).people).toHaveLength(1);
-    expect(await Promise.all([1, 2, 3].map(() => db.spend(trial.id)))).toEqual([true, true, false]);
+  it("stops a family, a visitor and the site at the day's limits", async () => {
+    const limits = { familyCalls: 2, siteCalls: 3, familiesPerVisitor: 2 };
+    const start = (visitor: string) =>
+      db.createFamily({ name: "Try", language: "hi-IN", token_hash: randomUUID() }, person(randomUUID(), "Mohan", { gender: "m" }), visitor, limits);
+    const [a, b] = [(await start("one"))!, (await start("one"))!];
+    expect((await db.tree(a.id)).people).toHaveLength(1);
+    expect(await start("one")).toBeNull();
+    expect(await start("two")).not.toBeNull();
+
+    expect((await Promise.all([1, 2, 3].map(() => db.spend(a.id, limits)))).toSorted()).toEqual(["family", null, null]);
     // A call that Sarvam failed is given back.
-    await db.unspend(trial.id);
-    expect([await db.spend(trial.id), await db.spend(trial.id)]).toEqual([true, false]);
-    expect(await start()).not.toBeNull();
-    expect(await start()).toBeNull();
-    // A family started with the passcode has no limit.
-    const { family } = await begin();
-    await db.unspend(family.id);
-    for (let i = 0; i < 5; i++) expect(await db.spend(family.id)).toBe(true);
+    await db.unspend(a.id);
+    expect([await db.spend(a.id, limits), await db.spend(a.id, limits)]).toEqual([null, "family"]);
+    // One family at its limit does not stop the next, until the whole site is at its own.
+    expect([await db.spend(b.id, limits), await db.spend(b.id, limits)]).toEqual([null, "site"]);
+    // Being turned away by the site does not use up the family's day.
+    expect(await db.spend(b.id, { ...limits, siteCalls: 4 })).toBeNull();
   });
 
   async function begin() {
     const hash = randomUUID();
     const me = person(randomUUID(), "Mohan", { gender: "m", confirmed: true, living: true });
-    const family = await db.createFamily({ name: "Test", language: "hi-IN", token_hash: hash }, me);
+    const family = (await db.createFamily({ name: "Test", language: "hi-IN", token_hash: hash }, me, randomUUID(), LIMITS))!;
     const session = await db.createSession({ family_id: family.id, teller_person: me.id, language: "hi-IN" });
     const clip = async (): Promise<Clip> => {
       const c: Clip = {

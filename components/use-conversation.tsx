@@ -70,7 +70,7 @@ export function useConversation({ token, teller, language, onTree }: Options) {
     conversation.mute(muted);
     try {
       await conversation.start(teller, language);
-      // The first question may already have found the trial finished.
+      // The first question may already have reached the day's limit.
       if (!conversation.stopped) setState("listening");
     } catch (e) {
       conversation.stop();

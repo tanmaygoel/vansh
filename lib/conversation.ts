@@ -21,7 +21,7 @@ export interface SenderEvents {
   line: (line: Line) => void;
   tree: (tree: Tree) => void;
   unsent: (count: number, stuck: string) => void;
-  /** A trial has reached its limit. */
+  /** The day's limit is reached. */
   finished: (message: string) => void;
 }
 

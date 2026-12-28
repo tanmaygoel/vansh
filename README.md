@@ -6,7 +6,7 @@ A parent speaks in Hindi, or a mix of Hindi and English. Vansh writes down what 
 
 Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More track.
 
-**[Open Vansh](https://vansh-orpin.vercel.app)** · [Talk to it yourself](https://vansh-orpin.vercel.app/try), no sign-up · [Read the printed book](https://vansh-orpin.vercel.app/demo/book) · [Watch the tree draw itself](docs/tree-draws-itself.mp4) (40 seconds, silent)
+**[Open Vansh](https://vansh-orpin.vercel.app)** · [Start your own family](https://vansh-orpin.vercel.app/start), no sign-up · [Read the printed book](https://vansh-orpin.vercel.app/demo/book) · [Watch the tree draw itself](docs/tree-draws-itself.mp4) (40 seconds, silent)
 
 ![The front page of Vansh, with the red cloth book of the invented Kesari family](docs/front-page.png)
 
@@ -20,7 +20,7 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - The home page opens with the printed book. One tap below it plays the demo conversation, and each person joins the tree at the moment their name is spoken (`components/demo-family.tsx`)
 - A demo family on the home page, with computer-made voices, that works without a microphone (`lib/demo.ts`, voices made at build time by `scripts/demo-voices.ts`)
 - Tap a person to hear the real recording. Each word is marked as it is spoken, and people light up on the tree when they are named. Stories can be read and heard in Hindi or English
-- A short trial on the live site, at [/try](https://vansh-orpin.vercel.app/try), that needs no passcode. A fixed limit on calls to Sarvam keeps the cost known (`lib/trial.ts`)
+- Open to everyone, with no account or passcode. Daily limits for each family, each network and the whole site keep one visitor from using up the Sarvam credits (`lib/limits.ts`)
 - Short follow-up questions, spoken aloud, chosen from what the tree is missing
 - Anything unclear is asked back to the speaker and not saved
 - A link for each relative that opens like a phone call: answer, hear one question, and talk. No account (`app/call/`)
@@ -53,7 +53,7 @@ cp .env.example .env.local   # then fill in SARVAM_API_KEY
 npm run dev
 ```
 
-Without a database, families are kept in memory and are lost when the server stops. To keep them, set `DATABASE_URL` to a [Neon](https://neon.com) Postgres database and run `npm run db:migrate`. On Vercel, connect a Neon database and a private Blob store to the project, and set `SARVAM_API_KEY` and `VANSH_PASSCODE`. The tables are created during the build.
+Without a database, families are kept in memory and are lost when the server stops. To keep them, set `DATABASE_URL` to a [Neon](https://neon.com) Postgres database and run `npm run db:migrate`. On Vercel, connect a Neon database and a private Blob store to the project, and set `SARVAM_API_KEY`. The tables are created during the build.
 
 ```sh
 npm test                # rules, checks, audio cutting and layout
@@ -64,5 +64,6 @@ npm run check:sarvam    # one real round trip through each Sarvam model
 
 - The home page shows an invented family. No real person is described in this repository.
 - A real family opens only with its secret link, or with a link made for one relative. The database stores a hash of each link, not the link.
+- To limit how many families one network starts, a keyed hash of the network address is kept for a week. The hash changes every day, and the address itself is not stored.
 - A QR code in a printed book opens one story. Whoever holds the book can hear it.
 - Recording starts only after the speaker agrees. Recordings stay in private storage and are sent to Sarvam to be transcribed.

@@ -5,7 +5,15 @@ import type { AskedQuestion, Clip, Family, Invite, Session, Store } from "./type
 
 /** Keeps everything in memory, for local work and tests without a database. Lost on restart. */
 export function memoryStore(): Store {
-  const families = new Map<string, Family & { token_hash: string; uses_left?: number }>();
+  const families = new Map<string, Family & { token_hash: string }>();
+  /** Not reset at midnight, because nothing here outlives a restart. */
+  const usage = new Map<string, number>();
+  const count = (what: string, limit: number) => {
+    const used = usage.get(what) ?? 0;
+    if (used < limit) usage.set(what, used + 1);
+    return used < limit;
+  };
+  const giveBack = (what: string) => usage.set(what, Math.max(0, (usage.get(what) ?? 0) - 1));
   const trees = new Map<string, Tree>();
   const stories = new Map<string, Story[]>();
   const sessions = new Map<string, Session>();
@@ -22,30 +30,23 @@ export function memoryStore(): Store {
   });
 
   const store: Store = {
-    async createFamily({ name, language, token_hash }, teller) {
+    async createFamily({ name, language, token_hash }, teller, visitor, limits) {
+      if (!count(`visitor:${visitor}`, limits.familiesPerVisitor)) return null;
       const family = { id: randomUUID(), name, languages: [language], token_hash };
       families.set(family.id, family);
       trees.set(family.id, { people: [teller], links: [], orders: [] });
       stories.set(family.id, []);
       return family;
     },
-    async createTrial(family, teller, limits) {
-      const used = [...families.values()].filter((f) => f.uses_left !== undefined).length;
-      if (used >= Math.min(limits.aDay, limits.total)) return null;
-      const made = await store.createFamily(family, teller);
-      families.get(made.id)!.uses_left = limits.uses;
-      return made;
-    },
-    async spend(id) {
-      const f = families.get(id);
-      if (f?.uses_left === undefined) return !!f;
-      if (f.uses_left === 0) return false;
-      f.uses_left--;
-      return true;
+    async spend(id, limits) {
+      if (!count(`family:${id}`, limits.familyCalls)) return "family";
+      if (count("site", limits.siteCalls)) return null;
+      giveBack(`family:${id}`);
+      return "site";
     },
     async unspend(id) {
-      const f = families.get(id);
-      if (f?.uses_left !== undefined) f.uses_left++;
+      giveBack(`family:${id}`);
+      giveBack("site");
     },
     async familyByToken(hash) {
       return [...families.values()].find((f) => f.token_hash === hash) ?? families.get(invites.get(hash)?.family_id ?? "") ?? null;

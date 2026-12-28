@@ -5,7 +5,6 @@ import { EmblemArt } from "@/components/emblem";
 import { DEMO_FAMILY, demoTree } from "@/lib/demo";
 import { demoStories, demoTelling } from "@/lib/demo-voices";
 import { relationsFrom } from "@/lib/family/relations";
-import { TRIAL } from "@/lib/trial";
 import book from "./book.webp";
 import call from "./call.webp";
 import storyPage from "./page.webp";
@@ -44,11 +43,9 @@ export default function Home() {
             <Link className="button light" href="/demo/book">
               Open the book
             </Link>
-            {TRIAL.on && (
-              <Link className="button outline" href="/try">
-                Try it with your voice
-              </Link>
-            )}
+            <Link className="button outline" href="/start">
+              Start your family
+            </Link>
           </div>
         </div>
         <Link href="/demo/book" className="cover-image" aria-label={`Open the book of ${DEMO_FAMILY}`}>
@@ -114,13 +111,8 @@ export default function Home() {
       <section className="end" aria-labelledby="end">
         <h2 id="end">Call them while you can.</h2>
         <div className="buttons">
-          {TRIAL.on && (
-            <Link className="button light" href="/try">
-              Try it with your voice
-            </Link>
-          )}
-          <Link className="button outline" href="/start">
-            I have a passcode
+          <Link className="button light" href="/start">
+            Start your family
           </Link>
         </div>
         <p className="fine">

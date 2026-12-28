@@ -5,7 +5,7 @@ import { useState } from "react";
 import { LANGUAGES } from "@/lib/languages";
 import { post } from "@/lib/post";
 
-export function StartForm({ trial = false }: { trial?: boolean }) {
+export function StartForm() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -13,7 +13,6 @@ export function StartForm({ trial = false }: { trial?: boolean }) {
   async function start(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = Object.fromEntries(new FormData(e.currentTarget));
-    if (trial) fields.family = `${fields.teller}'s family`;
     setBusy(true);
     setError("");
     try {
@@ -27,18 +26,12 @@ export function StartForm({ trial = false }: { trial?: boolean }) {
 
   return (
     <form onSubmit={start}>
-      {!trial && (
-        <label>
-          Family name
-          <input name="family" required maxLength={80} autoComplete="off" />
-        </label>
-      )}
       <label>
-        {trial ? "Your name" : "Who will talk first?"}
-        <input name="teller" required maxLength={trial ? 60 : 80} autoComplete="off" />
+        Who will talk first?
+        <input name="teller" required maxLength={60} autoComplete="off" />
       </label>
       <label>
-        {trial ? "You are a" : "They are a"}
+        They are a
         <select name="gender" required defaultValue="">
           <option value="" disabled>
             Choose
@@ -48,7 +41,7 @@ export function StartForm({ trial = false }: { trial?: boolean }) {
         </select>
       </label>
       <label>
-        {trial ? "Language you will speak" : "Language they will speak"}
+        Language they will speak
         <select name="language" defaultValue="hi-IN">
           {Object.entries(LANGUAGES).map(([code, name]) => (
             <option key={code} value={code}>
@@ -57,12 +50,10 @@ export function StartForm({ trial = false }: { trial?: boolean }) {
           ))}
         </select>
       </label>
-      {!trial && (
-        <label>
-          Passcode
-          <input name="passcode" type="password" autoComplete="off" />
-        </label>
-      )}
+      <label>
+        Family name, if you like
+        <input name="family" maxLength={80} autoComplete="off" />
+      </label>
       <button className="button" disabled={busy}>
         {busy ? "Starting…" : "Start"}
       </button>

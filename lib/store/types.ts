@@ -2,6 +2,7 @@ import type { Plan, Question } from "@/lib/family/apply";
 import type { ClipText } from "@/lib/family/moments";
 import type { Person, Story, Tree, Word } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
+import type { Limits, Reached } from "@/lib/limits";
 
 export interface Family {
   id: string;
@@ -9,10 +10,10 @@ export interface Family {
   languages: Language[];
 }
 
-export interface TrialLimits {
-  uses: number;
-  aDay: number;
-  total: number;
+export interface NewFamily {
+  name: string;
+  language: Language;
+  token_hash: string;
 }
 
 export interface Session {
@@ -54,12 +55,11 @@ export interface AskedQuestion extends Question {
 }
 
 export interface Store {
-  createFamily(family: { name: string; language: Language; token_hash: string }, teller: Person): Promise<Family>;
-  /** Null when the day's trials, or all of them, are used up. */
-  createTrial(family: { name: string; language: Language; token_hash: string }, teller: Person, limits: TrialLimits): Promise<Family | null>;
-  /** Counts one call to Sarvam. False when a trial has none left. Always true for other families. */
-  spend(familyId: string): Promise<boolean>;
-  /** Gives one call back to a trial, because Sarvam did not answer it. */
+  /** Null when this visitor has already started as many families today as one may. */
+  createFamily(family: NewFamily, teller: Person, visitor: string, limits: Limits): Promise<Family | null>;
+  /** Counts one call to Sarvam, or says which of the day's limits is reached. */
+  spend(familyId: string, limits: Limits): Promise<Reached | null>;
+  /** Gives one call back, because Sarvam did not answer it. */
   unspend(familyId: string): Promise<void>;
   /** Opens with the family link, or with a link made for one relative. */
   familyByToken(tokenHash: string): Promise<Family | null>;

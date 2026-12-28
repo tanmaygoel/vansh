@@ -17,14 +17,22 @@ const INVITE = `id, family_id, person, question, opened_at, exists (
   select from sessions s join clips c on c.session_id = s.id where s.invite_id = invites.id) as answered`;
 const SESSION = "id, family_id, teller_person, language";
 
+const TODAY = "(now() at time zone 'Asia/Kolkata')::date";
+/** Adds one to today's count and returns a row, or returns nothing when the count is already at the limit. */
+const COUNT = (what: string, limit: string) =>
+  `insert into usage (what, count) values (${what}, 1)
+   on conflict (day, what) do update set count = usage.count + 1 where usage.count < ${limit}::int returning count`;
+
 export function postgresStore(query: Query, files: Files): Store {
   const all = async <T>(text: string, ...params: unknown[]) => (await query(text, params)) as T[];
   const one = async <T>(text: string, ...params: unknown[]) => (await all<T>(text, ...params))[0] ?? null;
 
   return {
-    async createFamily({ name, language, token_hash }, teller) {
-      return (await one<Family>(
-        `with f as (insert into families (name, languages, token_hash) values ($1, array[$2], $3) returning id, name, languages),
+    async createFamily({ name, language, token_hash }, teller, visitor, { familiesPerVisitor }) {
+      await query("delete from usage where day < current_date - 7", []);
+      return one<Family>(
+        `with v as (${COUNT("$7", "$8")}),
+              f as (insert into families (name, languages, token_hash) select $1, array[$2], $3 from v returning id, name, languages),
               p as (insert into people (id, family_id, names, gender, living, confirmed)
                     select $4::uuid, f.id, $5::jsonb, $6, true, true from f)
          select * from f`,
@@ -34,32 +42,18 @@ export function postgresStore(query: Query, files: Files): Store {
         teller.id,
         JSON.stringify(teller.names),
         teller.gender,
-      ))!;
+        `visitor:${visitor}`,
+        familiesPerVisitor,
+      );
     },
-    createTrial: ({ name, language, token_hash }, teller, { uses, aDay, total }) =>
-      one<Family>(
-        `with t as (select count(*) as made, count(*) filter (where created_at > now() - interval '1 day') as today
-                    from families where uses_left is not null),
-              f as (insert into families (name, languages, token_hash, uses_left)
-                    select $1, array[$2], $3, $7::int from t where made < $8::int and today < $9::int
-                    returning id, name, languages),
-              p as (insert into people (id, family_id, names, gender, living, confirmed)
-                    select $4::uuid, f.id, $5::jsonb, $6, true, true from f)
-         select * from f`,
-        name,
-        language,
-        token_hash,
-        teller.id,
-        JSON.stringify(teller.names),
-        teller.gender,
-        uses,
-        total,
-        aDay,
-      ),
-    spend: async (id) =>
-      !!(await one("update families set uses_left = uses_left - 1 where id = $1 and (uses_left is null or uses_left > 0) returning id", id)),
-    // Families without a limit hold null, which stays null.
-    unspend: async (id) => void (await all("update families set uses_left = uses_left + 1 where id = $1", id)),
+    async spend(id, { familyCalls, siteCalls }) {
+      if (!(await one(COUNT("$1", "$2"), `family:${id}`, familyCalls))) return "family";
+      if (await one(COUNT("$1", "$2"), "site", siteCalls)) return null;
+      await all(`update usage set count = count - 1 where day = ${TODAY} and what = $1`, `family:${id}`);
+      return "site";
+    },
+    unspend: async (id) =>
+      void (await all(`update usage set count = count - 1 where day = ${TODAY} and what in ($1, 'site') and count > 0`, `family:${id}`)),
     familyByToken: (hash) =>
       one<Family>(
         `select id, name, languages from families
