@@ -45,6 +45,10 @@ const changeSchema = z.discriminatedUnion("op", [
     evidence,
   }),
   z.object({ op: z.literal("same_person"), a: ref, b: ref, evidence }),
+  /** Corrections: another name, another relation, or nobody the family knows. */
+  z.object({ op: z.literal("rename_person"), person: ref, name: z.string().min(1).max(80), name_latin: z.string().min(1).max(80), evidence }),
+  z.object({ op: z.literal("move_person"), person: ref, word: z.preprocess(toRelationWord, z.enum(RELATION_WORDS)), of: ref, evidence }),
+  z.object({ op: z.literal("remove_person"), person: ref, evidence }),
   z.object({ op: z.literal("set_order"), older: ref, younger: ref, evidence }),
   z.object({
     op: z.literal("add_story"),
@@ -75,6 +79,8 @@ export interface CheckContext {
   /** Ids of people already on the tree, as shown to the model. */
   known: Set<string>;
   teller: string;
+  /** The question asked for names, so a name on its own is already placed. */
+  asksForNames?: boolean;
 }
 
 /** Finds the JSON object in a reply that may have a code fence or stray words around it. */
@@ -90,8 +96,11 @@ function refsOf(c: Change): string[] {
     case "add_person":
       return [];
     case "update_person":
+    case "rename_person":
+    case "remove_person":
       return [c.person];
     case "add_relation":
+    case "move_person":
       return [c.person, c.of];
     case "add_link":
       return [c.from, c.to];
@@ -137,12 +146,12 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
       problems.push(`${at}: evidence "${change.evidence}" is not in the transcript word for word.`);
       return;
     }
-    if (change.op === "add_person" && ![ctx.transcript, ...ctx.recent].some((t) => quotedIn(change.name, t))) {
+    if ((change.op === "add_person" || change.op === "rename_person") && ![ctx.transcript, ...ctx.recent].some((t) => quotedIn(change.name, t))) {
       problems.push(`${at}: name "${change.name}" was not said. Copy it exactly as the transcript spells it.`);
       return;
     }
-    if (change.op === "add_relation" || (change.op === "add_link" && change.type === "parent_of")) {
-      const wrong = change.op === "add_relation" ? relationProblem(change, ctx.teller) : parentLinkProblem(change.evidence);
+    if (change.op === "add_relation" || change.op === "move_person" || (change.op === "add_link" && change.type === "parent_of")) {
+      const wrong = change.op !== "add_link" ? relationProblem(change, ctx.teller) : parentLinkProblem(change.evidence);
       if (wrong) {
         problems.push(`${at}: ${wrong}`);
         return;
@@ -171,7 +180,7 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
   const added = new Map(wellFormed.flatMap(({ change: c }) => (c.op === "add_person" ? [[c.temp_id, c] as const] : [])));
   const related = new Set(wellFormed.flatMap(({ change: c }) => (c.op === "add_relation" || c.op === "add_link" ? refsOf(c) : [])));
   for (const { change: c, at } of wellFormed) {
-    if (c.op === "add_person" && !related.has(c.temp_id)) {
+    if (c.op === "add_person" && !related.has(c.temp_id) && !ctx.asksForNames) {
       problems.push(`${at}: nothing says how "${c.name}" is related to anyone. Add the relation if it was said, or leave this out if it is not a person's name.`);
     }
   }

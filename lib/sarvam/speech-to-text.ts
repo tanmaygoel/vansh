@@ -19,7 +19,8 @@ export async function transcribe(audio: Blob, language: string, familyNames: str
   const form = new FormData();
   form.set("file", audio, audio.type === "audio/mpeg" ? "speech.mp3" : "speech.wav");
   form.set("model", "saaras:v4");
-  form.set("mode", "transcribe");
+  // English words stay in English letters, so that a family can mix the two languages.
+  form.set("mode", "codemix");
   form.set("language_code", language);
   form.set("timestamp_granularity", "word");
   const terms = [...new Set(familyNames)].filter((n) => n && n.length <= 64).slice(0, 50);

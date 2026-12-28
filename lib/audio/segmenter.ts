@@ -40,7 +40,7 @@ export class Segmenter {
     this.rest = all.slice(at);
   }
 
-  /** Sends whatever is being said now, for when the speaker taps stop. */
+  /** Sends whatever is being said now, for when the speaker taps stop or says that the answer is complete. */
   flush(): void {
     if (this.speaking) this.finish();
     this.reset();

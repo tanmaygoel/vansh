@@ -122,7 +122,7 @@ export function memoryStore(): Store {
       const session = { id: randomUUID(), family_id, teller_person, language };
       sessions.set(session.id, session);
       if (invite) invitedTo.set(session.id, invite.id);
-      questions.set(session.id, invite ? [{ id: randomUUID(), text: invite.question, about: null, on_yes: null, asked_at: null }] : []);
+      questions.set(session.id, invite ? [{ id: randomUUID(), text: invite.question, about: null, on_yes: null, key: null, expects: null, asked_at: null }] : []);
       return session;
     },
     async session(familyId, id) {
@@ -152,9 +152,10 @@ export function memoryStore(): Store {
         for (const i of invites.values()) if (i.person === gone) i.person = kept;
         for (const q of [...questions.values()].flat()) if (q.about === gone) q.about = kept;
       }
+      for (const s of stories.get(clip.family_id)!) s.people = s.people.filter((id) => !plan.forget.includes(id));
       stories.get(clip.family_id)!.push(...structuredClone(plan.save.stories));
       for (const q of questions.get(clip.session_id)!) if (q.asked_at) q.on_yes = null;
-      questions.get(clip.session_id)!.push(...plan.questions.map((q) => ({ ...q, id: randomUUID(), asked_at: null })));
+      questions.get(clip.session_id)!.push(...plan.questions.map((q) => ({ ...q, id: randomUUID(), key: null, expects: null, asked_at: null })));
       return true;
     },
     async questions(sessionId) {
@@ -164,8 +165,18 @@ export function memoryStore(): Store {
       const list = questions.get(session.id)!;
       const asked_at = new Date().toISOString();
       const waiting = list.find((x) => x.id === q.id);
-      if (waiting) Object.assign(waiting, { text: q.text, asked_at });
-      else list.push({ id: randomUUID(), text: q.text, about: q.about, on_yes: null, asked_at });
+      if (waiting) Object.assign(waiting, { text: q.text, key: q.key, expects: q.expects, asked_at });
+      else list.push({ id: randomUUID(), text: q.text, about: q.about, on_yes: null, key: q.key, expects: q.expects, asked_at });
+    },
+    async askedKeys(familyId, sessionId) {
+      const own = [...questions].filter(([id]) => sessions.get(id)?.family_id === familyId);
+      // Here a conversation that stopped counts all of its questions but the last.
+      return new Set(
+        own.flatMap(([id, list]) => {
+          const asked = list.filter((q) => q.asked_at).toSorted((a, b) => Date.parse(a.asked_at!) - Date.parse(b.asked_at!));
+          return (id === sessionId ? asked : asked.slice(0, -1)).flatMap((q) => q.key ?? []);
+        }),
+      );
     },
     async saveAudio(path, sound) {
       files.set(path, sound);

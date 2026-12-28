@@ -1,0 +1,220 @@
+import { hasRelationWord, supportsWord } from "./heard-words";
+import type { Change } from "./changes";
+import { normalise } from "./names";
+import { displayName, nativeName, type Person, type Story, type Tree } from "./types";
+import { RELATION_STEPS, type RelationWord } from "./words";
+
+/** What the answer to a question will be, so that a bare "Kailash" can be placed without anyone guessing. */
+export type Expects =
+  /** Names. Someone named is `of`'s `m` if a man and `f` if a woman. */
+  | { kind: "names"; of: string; m: RelationWord; f: RelationWord }
+  /** Whether `person` is older or younger than `than`. */
+  | { kind: "age"; person: string; than: string };
+
+export interface Step {
+  /** Asked once in a family, however many conversations it has. */
+  key: string;
+  about: string;
+  text: string;
+  expects: Expects | null;
+  /** The whole tree comes first, then something about each person. */
+  part: "tree" | "details";
+  /** Holds no name, so its sound can be shared by every family. */
+  general: boolean;
+}
+
+type Ask = [hi: string, en: string];
+
+/**
+ * The next thing to ask, chosen by rule: the teller's own parents, brothers and sisters, marriage and children, then the
+ * grandparents, uncles and aunts, then their families, and only then the stories. Null when nothing is left.
+ */
+export function nextStep(tree: Tree, stories: Pick<Story, "people">[], tellerId: string, asked: Set<string>, language: "hi" | "en"): Step | null {
+  const byId = new Map(tree.people.map((p) => [p.id, p]));
+  const teller = byId.get(tellerId);
+  if (!teller) return null;
+  const parent = (id: string, gender: "m" | "f") =>
+    tree.links.filter((l) => l.type === "parent_of" && l.to_person === id).map((l) => byId.get(l.from_person)!).find((p) => p?.gender === gender);
+  const childrenOf = (id: string) => tree.links.filter((l) => l.type === "parent_of" && l.from_person === id).map((l) => byId.get(l.to_person)!);
+  const spouseOf = (id: string) => {
+    const l = tree.links.find((x) => x.type === "spouse_of" && (x.from_person === id || x.to_person === id));
+    return l && byId.get(l.from_person === id ? l.to_person : l.from_person);
+  };
+  const siblingsOf = (id: string) => {
+    const parents = tree.links.filter((l) => l.type === "parent_of" && l.to_person === id).map((l) => l.from_person);
+    return [...new Set(parents.flatMap(childrenOf))].filter((p) => p.id !== id && !p.is_placeholder);
+  };
+  const isNamed = (p: Person | undefined) => !!p && !p.is_placeholder;
+  const isOlder = (a: string, b: string, seen = new Set<string>()): boolean =>
+    tree.orders.some((o) => o.older === a && !seen.has(o.younger) && (o.younger === b || isOlder(o.younger, b, seen.add(o.younger))));
+
+  const say = (ask: Ask) => ask[language === "hi" ? 0 : 1];
+  const steps: Step[] = [];
+  const add = (key: string, about: string, ask: Ask, expects: Expects | null, general = true, part: Step["part"] = "tree") =>
+    steps.push({ key, about, text: say(ask), expects, general, part });
+  const own = (name: string) => `${tellerId}:${name}`;
+  const names = (of: string, m: RelationWord, f: RelationWord = m): Expects => ({ kind: "names", of, m, f });
+
+  const [father, mother] = [parent(tellerId, "m"), parent(tellerId, "f")];
+  if (!isNamed(father)) add(own("pita"), tellerId, ["आपके पिताजी का नाम क्या है?", "What is your father's name?"], names(tellerId, "pita"));
+  if (!isNamed(mother)) add(own("maa"), tellerId, ["आपकी माताजी का नाम क्या है?", "What is your mother's name?"], names(tellerId, "maa"));
+  add(
+    own("siblings"), tellerId,
+    siblingsOf(tellerId).length
+      ? ["आपके और कोई भाई-बहन हैं? उनके नाम बताइए।", "Do you have any other brothers or sisters? Tell me their names."]
+      : ["आपके भाई-बहनों के नाम क्या हैं?", "What are the names of your brothers and sisters?"],
+    names(tellerId, "bhai", "behen"),
+  );
+  if (!isNamed(spouseOf(tellerId))) {
+    const isWoman = teller.gender === "f";
+    add(
+      own("spouse"), tellerId,
+      isWoman ? ["आपके पति का नाम क्या है?", "What is your husband's name?"] : ["आपकी पत्नी का नाम क्या है?", "What is your wife's name?"],
+      names(tellerId, isWoman ? "pati" : "patni"),
+    );
+  }
+  if (spouseOf(tellerId) || childrenOf(tellerId).length) {
+    add(own("children"), tellerId, ["आपके बच्चों के नाम क्या हैं?", "What are your children's names?"], names(tellerId, "beta", "beti"));
+  }
+
+  const grandparents: [RelationWord, Person | undefined, Ask][] = [
+    ["dada", father && parent(father.id, "m"), ["आपके दादाजी का नाम क्या है?", "What is your father's father's name?"]],
+    ["dadi", father && parent(father.id, "f"), ["आपकी दादीजी का नाम क्या है?", "What is your father's mother's name?"]],
+    ["nana", mother && parent(mother.id, "m"), ["आपके नानाजी का नाम क्या है?", "What is your mother's father's name?"]],
+    ["nani", mother && parent(mother.id, "f"), ["आपकी नानीजी का नाम क्या है?", "What is your mother's mother's name?"]],
+  ];
+  for (const [word, person, ask] of grandparents) if (!isNamed(person)) add(own(word), tellerId, ask, names(tellerId, word));
+
+  if (father) {
+    const siblings = siblingsOf(father.id);
+    add(own("pita-siblings"), father.id, ["आपके पिताजी के भाई-बहनों के नाम क्या हैं?", "What are the names of your father's brothers and sisters?"], names(father.id, "bhai", "behen"));
+    // Without this nobody can say if he is a tau or a chacha.
+    for (const p of siblings) {
+      if (p.gender !== "m" || isOlder(p.id, father.id) || isOlder(father.id, p.id)) continue;
+      add(
+        `age:${p.id}`, p.id,
+        [`${nativeName(p)} जी आपके पिताजी से बड़े हैं या छोटे?`, `Is ${displayName(p)} older or younger than your father?`],
+        { kind: "age", person: p.id, than: father.id },
+        false,
+      );
+    }
+  }
+  add(own("maa-siblings"), tellerId, ["आपकी माताजी के भाई-बहनों के नाम क्या हैं?", "What are the names of your mother's brothers and sisters?"], names(tellerId, "mama", "mausi"));
+
+  const wider = [...siblingsOf(tellerId), ...(father ? siblingsOf(father.id) : []), ...(mother ? siblingsOf(mother.id) : [])];
+  for (const p of wider) {
+    const isWoman = p.gender === "f";
+    if (p.gender && !isNamed(spouseOf(p.id))) {
+      add(
+        `spouse:${p.id}`, p.id,
+        [`${nativeName(p)} जी ${isWoman ? "के पति" : "की पत्नी"} का नाम क्या है?`, `What is the name of ${displayName(p)}'s ${isWoman ? "husband" : "wife"}?`],
+        names(p.id, isWoman ? "pati" : "patni"),
+        false,
+      );
+    }
+    if (spouseOf(p.id) || childrenOf(p.id).length) {
+      add(`children:${p.id}`, p.id, [`${nativeName(p)} जी के बच्चों के नाम क्या हैं?`, `What are the names of ${displayName(p)}'s children?`], names(p.id, "beta", "beti"), false);
+    }
+  }
+
+  // The oldest are asked about first, because fewest people remember them.
+  const told = new Set(stories.flatMap((s) => s.people));
+  const height = (id: string, seen = new Set<string>()): number =>
+    Math.max(0, ...childrenOf(id).filter((c) => !seen.has(c.id)).map((c) => 1 + height(c.id, new Set([...seen, id]))));
+  for (const p of tree.people.filter((x) => !x.is_placeholder && x.id !== tellerId && !told.has(x.id)).toSorted((a, b) => height(b.id) - height(a.id))) {
+    add(
+      `story:${p.id}`, p.id,
+      [`${nativeName(p)} जी के बारे में कुछ बताइए। कौन सा शहर, क्या काम, कैसा स्वभाव?`, `Tell me about ${displayName(p)}. Which town, what work, what kind of person?`],
+      null, false, "details",
+    );
+  }
+  if (!told.has(tellerId)) add(own("story"), tellerId, ["अब अपने बारे में बताइए। आपका बचपन कहाँ बीता?", "Now tell me about yourself. Where did you grow up?"], null, true, "details");
+
+  return steps.find((s) => !asked.has(s.key)) ?? null;
+}
+
+/** The named person that a chain of parents and spouses leads to. */
+function personAt(tree: Tree, of: string, word: RelationWord): Person | undefined {
+  let at: Person | undefined = tree.people.find((p) => p.id === of);
+  for (const { to } of RELATION_STEPS[word]) {
+    const from = at?.id;
+    if (!from || to === "sibling" || to === "child") return undefined;
+    const ids = tree.links.flatMap((l) =>
+      to === "spouse"
+        ? l.type === "spouse_of" && (l.from_person === from || l.to_person === from) ? [l.from_person === from ? l.to_person : l.from_person] : []
+        : l.type === "parent_of" && l.to_person === from ? [l.from_person] : [],
+    );
+    at = tree.people.find((p) => ids.includes(p.id) && (to === "spouse" || p.gender === (to === "father" ? "m" : "f")));
+  }
+  return at?.is_placeholder ? undefined : at;
+}
+
+const phrases = (list: string) => list.split("|").map(normalise);
+const NOT_KNOWN = phrases(
+  "पता नहीं|मालूम नहीं|याद नहीं|नहीं पता|नहीं मालूम|नहीं याद|याद नही|पता नही|pata nahi|pata nahin|nahi pata|yaad nahi|yaad nahin|maloom nahi|don't know|do not know|not sure|no idea|don't remember|can't remember|छोड़ो|छोड़िए|अगला सवाल|आगे बढ़ो|आगे बढ़िए|skip|next question|chhodo|agla sawal",
+);
+const NONE = phrases("नहीं|नही|जी नहीं|कोई नहीं|नहीं है|नहीं हैं|कोई नहीं है|शादी नहीं हुई|अभी नहीं|no|none|nobody|no one|nahi|nahin|koi nahi|not married|nahi hai|और कोई नहीं|नहीं और कोई नहीं|बस|bas|that's all|that is all");
+
+const NO = new Set(phrases("नहीं|नही|no|not|nahi|nahin|गलत|galat|wrong"));
+
+/** True for "I don't know" and for "no, nobody", which both mean: ask something else. */
+export function passes(transcript: string): boolean {
+  const said = normalise(transcript);
+  const isShort = said.split(" ").length <= 7;
+  return (isShort && NOT_KNOWN.some((p) => ` ${said} `.includes(` ${p} `))) || NONE.includes(said);
+}
+
+/** True for "मेरा कोई भाई नहीं है": a short answer that names nobody because there is nobody. */
+export const saysNobody = (transcript: string): boolean => {
+  const said = normalise(transcript).split(" ");
+  return said.length <= 10 && said.some((w) => NO.has(w) || w === "none" || w === "nobody" || w === "don");
+};
+
+const OLDER = new Set(phrases("बड़े|बड़ा|बड़ी|bade|bada|badi|older|elder"));
+const YOUNGER = new Set(phrases("छोटे|छोटा|छोटी|chhote|chhota|chote|chota|younger"));
+
+/** Fills in what the question already said, for an answer that is only a name, or only "older". */
+export function answerTo(expects: Expects | null, changes: Change[], transcript: string, tree: Tree): Change[] {
+  if (!expects) return changes;
+  const said = normalise(transcript).split(" ");
+  if (expects.kind === "age") {
+    const [older, younger] = [said.some((w) => OLDER.has(w)), said.some((w) => YOUNGER.has(w))];
+    if (older === younger || said.length > 8 || changes.some((c) => c.op === "add_person")) return changes;
+    const [a, b] = older ? [expects.person, expects.than] : [expects.than, expects.person];
+    return [...changes.filter((c) => c.op !== "set_order"), { op: "set_order", older: a, younger: b, evidence: transcript.slice(0, 600) }];
+  }
+
+  const { of, m, f } = expects;
+  const isBare = !hasRelationWord(transcript);
+  const holder = m === f ? personAt(tree, of, m) : undefined;
+  if (holder) {
+    // "No, not Kailash, Kailashchandra" to a question that has its answer is a correction.
+    const [name, another] = changes.filter((c) => c.op === "add_person");
+    const isCorrection = isBare && name && !another && said.some((w) => NO.has(w)) && !changes.some((c) => c.op === "rename_person");
+    if (!isCorrection) return changes;
+    const { temp_id, name: spelled, name_latin, evidence } = name;
+    return [
+      ...changes.filter((c) => !(c.op === "add_person" || (c.op === "add_relation" && (c.person === temp_id || c.of === temp_id)) || (c.op === "add_link" && (c.from === temp_id || c.to === temp_id)))),
+      { op: "rename_person", person: holder.id, name: spelled, name_latin, evidence },
+    ];
+  }
+
+  const out: Change[] = [];
+  const placed: Change[] = [];
+  const mine = new Set<string>();
+  for (const c of changes) {
+    if (c.op !== "add_person") continue;
+    const related = changes.some((r) => (r.op === "add_relation" && (r.person === c.temp_id || r.of === c.temp_id)) || (r.op === "add_link" && (r.from === c.temp_id || r.to === c.temp_id)));
+    const word = m === f ? m : c.gender === "m" ? m : c.gender === "f" ? f : null;
+    if (!word || (!isBare && (related || !supportsWord(transcript, word)))) continue;
+    mine.add(c.temp_id);
+    placed.push({ op: "add_relation", person: c.temp_id, word, of, evidence: c.evidence });
+  }
+  for (const c of changes) {
+    // With no relation word in what was said, any relation the model gave these people is a guess.
+    if (c.op === "add_relation" && mine.has(c.person)) continue;
+    if (c.op === "add_link" && (mine.has(c.from) || mine.has(c.to))) continue;
+    out.push(c);
+  }
+  return [...out, ...placed];
+}

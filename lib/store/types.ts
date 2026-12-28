@@ -1,3 +1,4 @@
+import type { Expects } from "@/lib/family/agenda";
 import type { Plan, Question } from "@/lib/family/apply";
 import type { ClipText } from "@/lib/family/moments";
 import type { Person, Story, Tree, Word } from "@/lib/family/types";
@@ -52,6 +53,9 @@ export interface Clip {
 
 export interface AskedQuestion extends Question {
   id: string;
+  /** What it is for. Null for one that came from something unclear. */
+  key: string | null;
+  expects: Expects | null;
   asked_at: string | null;
 }
 
@@ -98,7 +102,9 @@ export interface Store {
   commit(clip: Clip, plan: Plan): Promise<boolean>;
   /** Oldest first. */
   questions(sessionId: string): Promise<AskedQuestion[]>;
-  markAsked(session: Session, question: { id: string | null; text: string; about: string | null }): Promise<void>;
+  markAsked(session: Session, question: { id: string | null; text: string; about: string | null; key: string | null; expects: Expects | null }): Promise<void>;
+  /** What this family has been asked already. A question left on the screen when a conversation stopped can be asked again. */
+  askedKeys(familyId: string, sessionId: string): Promise<Set<string>>;
   audio(path: string): Promise<ArrayBuffer | null>;
   /** Keeps sound made by Bulbul, so that nothing is paid for twice. */
   saveAudio(path: string, sound: ArrayBuffer): Promise<void>;

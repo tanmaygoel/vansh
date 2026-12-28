@@ -1,13 +1,22 @@
 import { openFamily, spend } from "@/lib/access";
-import { findGaps } from "@/lib/family/gaps";
+import { nextStep } from "@/lib/family/agenda";
 import { nextQuestion } from "@/lib/family/interview";
+import { voiceOf } from "@/lib/family/voice";
 import { fail, failFrom, isUuid } from "@/lib/http";
-import { speak } from "@/lib/sarvam/text-to-speech";
+import type { Language } from "@/lib/languages";
 import { store } from "@/lib/store";
+import type { Clip } from "@/lib/store/types";
 
 export const maxDuration = 60;
 
-/** Step 5: choose the next question and say it aloud. */
+/** A family that chose Hindi may answer in English. Whole sentences of it get English questions, a name alone does not. */
+function languageOf(chosen: Language, last: Clip | undefined): Language {
+  const isPair = chosen === "hi-IN" || chosen === "en-IN";
+  const isSentence = !!last && last.transcript.split(/\s+/).length >= 4;
+  return isPair && isSentence && (last.language === "hi-IN" || last.language === "en-IN") ? last.language : chosen;
+}
+
+/** Step 5: the next question, chosen by rule, and its sound. */
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   try {
     const family = await openFamily((await params).token);
@@ -17,35 +26,47 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const session = isUuid(sessionId) ? await db.session(family.id, sessionId) : null;
     if (!session) return fail(404, "This conversation has ended. Please start again.");
 
-    const [tree, stories, clips, questions] = await Promise.all([
+    const [tree, stories, clips, questions, askedKeys] = await Promise.all([
       db.tree(family.id),
       db.stories(family.id),
       db.recentClips(session.id, 2),
       db.questions(session.id),
+      db.askedKeys(family.id, session.id),
     ]);
-    const unclear = questions.find((q) => !q.asked_at);
-    // Before anything is said, the only question waiting is the one a relative was sent, asked word for word.
-    const sent = clips.length === 0 && unclear ? { text: unclear.text, about: unclear.about } : null;
-    const question = await spend(family.id, async () =>
-      sent ?? nextQuestion({
-        language: session.language,
-        gaps: findGaps(tree, stories, session.teller_person),
-        unclear: unclear?.text ?? null,
-        asked: questions.filter((q) => q.asked_at).map((q) => q.text),
-        opening: questions.length === 0 && clips.length === 0,
-        recent: clips.map((c) => c.transcript),
-      }),
-    );
-    if (!question) return Response.json({ text: null, audio: null });
-
+    const language = languageOf(session.language, clips.at(-1));
     // Whoever is typing reads the question.
-    // A question that cannot be spoken is still shown, so the conversation goes on.
-    const audio = silent === true ? null : await speak(question.text, session.language).catch((e: unknown) => {
-      console.error(e instanceof Error ? e.message : "Speech failed");
-      return null;
-    });
-    await db.markAsked(session, { id: unclear?.id ?? null, text: question.text, about: unclear?.about ?? question.about });
-    return Response.json({ text: question.text, audio: audio?.toString("base64") ?? null });
+    const sound = async (text: string, general: boolean) => (silent === true ? null : ((await voiceOf(text, language, family.id, general))?.toString("base64") ?? null));
+
+    // One unclear thing about a person is asked once. After that the tree matters more.
+    const wasAsked = new Set(questions.filter((q) => q.asked_at && !q.key && q.about).map((q) => q.about));
+    const unclear = questions.find((q) => !q.asked_at && !wasAsked.has(q.about));
+    if (unclear) {
+      // Before anything is said, the only question waiting is the one a relative was sent, asked word for word.
+      const text =
+        clips.length === 0
+          ? unclear.text
+          : (
+              await spend(family.id, () =>
+                nextQuestion({ language, gaps: [], unclear: unclear.text, asked: questions.filter((q) => q.asked_at).map((q) => q.text), opening: false, recent: [] }),
+              )
+            )?.text;
+      if (text) {
+        const audio = await sound(text, false);
+        await db.markAsked(session, { id: unclear.id, text, about: unclear.about, key: null, expects: null });
+        return Response.json({ text, audio, story: false });
+      }
+    }
+
+    const step = nextStep(tree, stories, session.teller_person, askedKeys, language === "en-IN" ? "en" : "hi");
+    if (!step) return Response.json({ text: null, audio: null, story: true });
+    const isWritten = language === "hi-IN" || language === "en-IN";
+    const inWords = isWritten
+      ? null
+      : await spend(family.id, () => nextQuestion({ language, gaps: [], unclear: step.text, asked: [], opening: false, recent: [] }));
+    const text = inWords?.text ?? step.text;
+    const audio = await sound(text, step.general);
+    await db.markAsked(session, { id: null, text, about: step.about, key: step.key, expects: step.expects });
+    return Response.json({ text, audio, story: step.part === "details" });
   } catch (e) {
     return failFrom(e);
   }

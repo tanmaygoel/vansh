@@ -260,13 +260,31 @@ describe.each([
     expect((await db.questions(session.id)).some((q) => q.on_yes)).toBe(false);
   });
 
+  it("takes off someone the speaker says is not family, and asks each thing once", async () => {
+    const { say, session, clip } = await begin();
+    await say("bua", "Kiran");
+    const tree = await db.tree(session.family_id);
+    const kiran = tree.people.find((p) => p.names.latin === "Kiran")!.id;
+    const c = await clip();
+    const plan = applyChanges(tree, [{ op: "remove_person", person: kiran, evidence: "x" }], [], { clipId: c.id, language: "hi-IN", words: [], newId: randomUUID });
+    expect(await db.commit(c, plan)).toBe(true);
+    expect((await db.tree(session.family_id)).people.some((p) => p.id === kiran)).toBe(false);
+
+    const expects = { kind: "names", of: session.teller_person, m: "pita", f: "pita" } as const;
+    await db.markAsked(session, { id: null, text: "Father?", about: null, key: "father", expects });
+    expect((await db.questions(session.id)).at(-1)).toMatchObject({ key: "father", expects });
+    expect([...(await db.askedKeys(session.family_id, session.id))]).toEqual(["father"]);
+    const later = await db.createSession({ family_id: session.family_id, teller_person: session.teller_person, language: "hi-IN" });
+    expect([...(await db.askedKeys(session.family_id, later.id))]).toEqual([]);
+  });
+
   it("tracks which questions were asked", async () => {
     const { say, session } = await begin();
     await say("bua", "Kiran");
     const [waiting] = await db.questions(session.id);
     expect(waiting).toMatchObject({ text: "Kiran?", asked_at: null });
-    await db.markAsked(session, { id: waiting!.id, text: "Kiran kaun?", about: null });
-    await db.markAsked(session, { id: null, text: "Aur?", about: null });
+    await db.markAsked(session, { id: waiting!.id, text: "Kiran kaun?", about: null, key: null, expects: null });
+    await db.markAsked(session, { id: null, text: "Aur?", about: null, key: null, expects: null });
     const after = await db.questions(session.id);
     expect(after.map((q) => q.text)).toEqual(["Kiran kaun?", "Aur?"]);
     expect(after.every((q) => q.asked_at)).toBe(true);

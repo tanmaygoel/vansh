@@ -1,4 +1,5 @@
 import { openFamily, spend } from "@/lib/access";
+import { typedIn } from "@/lib/family/pick";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { transcribe } from "@/lib/sarvam/speech-to-text";
 import { store } from "@/lib/store";
@@ -39,7 +40,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         storage_path: `${family.id}/${session.id}/${id}.wav`,
         transcript: heard.text,
         words: heard.words,
-        language: heard.language ?? session.language,
+        language: typedIn(heard.text, session.language),
         understood: false,
       },
       await audio.arrayBuffer(),

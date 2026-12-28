@@ -175,30 +175,50 @@ export function postgresStore(query: Query, files: Files): Store {
         [c.id, c.family_id, c.session_id, c.storage_path, c.transcript, JSON.stringify(c.words), c.language],
       );
     },
-    async commit(clip, { save, remove, merge, questions, problems }) {
+    async commit(clip, { save, remove, merge, forget, questions, problems }) {
       const row = await one<{ saved: boolean }>(
         "select commit_plan($1, $2, $3, $4::jsonb) as saved",
         clip.family_id,
         clip.session_id,
         clip.id,
-        JSON.stringify({ save, remove, merge, questions, problems }),
+        JSON.stringify({ save, remove, merge, forget, questions, problems }),
       );
       return row!.saved;
     },
     questions: (sessionId) =>
-      all<AskedQuestion>("select id, text, about, on_yes, asked_at from questions where session_id = $1 order by seq", sessionId),
+      all<AskedQuestion>("select id, text, about, on_yes, key, expects, asked_at from questions where session_id = $1 order by seq", sessionId),
     async markAsked(session, q) {
       if (q.id) {
-        await query("update questions set text = $1, asked_at = now() where id = $2 and session_id = $3", [q.text, q.id, session.id]);
+        await query("update questions set text = $1, asked_at = now(), key = $4, expects = $5::jsonb where id = $2 and session_id = $3", [
+          q.text,
+          q.id,
+          session.id,
+          q.key,
+          q.expects && JSON.stringify(q.expects),
+        ]);
       } else {
-        await query("insert into questions (family_id, session_id, text, about, asked_at) values ($1, $2, $3, $4, now())", [
+        await query("insert into questions (family_id, session_id, text, about, key, expects, asked_at) values ($1, $2, $3, $4, $5, $6::jsonb, now())", [
           session.family_id,
           session.id,
           q.text,
           q.about,
+          q.key,
+          q.expects && JSON.stringify(q.expects),
         ]);
       }
     },
+    askedKeys: async (familyId, sessionId) =>
+      new Set(
+        (
+          await all<{ key: string }>(
+            `select key from questions q where family_id = $1 and key is not null and asked_at is not null and (session_id = $2
+               or exists (select 1 from clips c where c.session_id = q.session_id and c.created_at > q.asked_at)
+               or exists (select 1 from questions n where n.session_id = q.session_id and n.asked_at > q.asked_at))`,
+            familyId,
+            sessionId,
+          )
+        ).map((r) => r.key),
+      ),
     audio: (path) => files.get(path),
     saveAudio: (path, sound) => files.put(path, sound),
   };

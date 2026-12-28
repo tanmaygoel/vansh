@@ -19,6 +19,7 @@ const ENGLISH = {
   add: "Add to the tree",
   adding: "Adding…",
   done: "Done",
+  unread: "No name or relation was found in that. Write it another way, or take another question.",
   added: (name: string) => `${name} is on the tree.`,
 };
 const HINDI: typeof ENGLISH = {
@@ -34,6 +35,7 @@ const HINDI: typeof ENGLISH = {
   add: "परिवार में जोड़िए",
   adding: "जोड़ रहे हैं…",
   done: "पूरा हुआ",
+  unread: "इसमें कोई नाम या रिश्ता नहीं मिला। दूसरे शब्दों में लिखिए, या दूसरा सवाल लीजिए।",
   added: (name) => `परिवार में ${name} का नाम जुड़ गया।`,
 };
 
@@ -101,19 +103,27 @@ export function TypeAnswer({ token, person, chosen, language, tree, first = "", 
     setBusy("");
   }
 
-  async function save(answer: object, understood: boolean) {
+  /** False when nothing in the answer could be put on the tree. */
+  async function save(answer: object, understood: boolean): Promise<boolean> {
+    let isHeard = true;
     id.current ||= crypto.randomUUID();
     let { tree: next } = await post<{ tree: Tree }>(`${api}/typed`, { ...answer, id: id.current, session: await open() });
-    if (!understood) next = (await post<{ tree: Tree }>(`${api}/clips/${id.current}/understand`)).tree;
+    if (!understood) {
+      const read = await post<{ tree: Tree; heard?: string }>(`${api}/clips/${id.current}/understand`);
+      next = read.tree;
+      isHeard = read.heard !== "nothing";
+    }
     id.current = "";
     onTree(next);
     onAnswer?.();
+    return isHeard;
   }
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     void run("sending", async () => {
-      await save({ text }, false);
+      const isHeard = await save({ text }, false);
+      if (!isHeard) return setNote(t.unread);
       setText("");
       // The answer is saved, so a missing next question is not worth an error.
       await ask().catch(() => {});

@@ -149,3 +149,10 @@ export function ownRelation(name: string, transcript: string): { word: RelationW
   const byAge = BY_AGE[word]?.[OLDER.includes(said[2]) ? 0 : 1];
   return byAge ? { word: byAge, evidence: said[1]! } : null;
 }
+
+/** True when any word for a relation was said. */
+export const hasRelationWord = (transcript: string) => normalise(transcript).split(" ").some((w) => SUPPORTS.has(w));
+
+/** True when something that was said can mean this relation. */
+export const supportsWord = (transcript: string, word: RelationWord) =>
+  normalise(transcript).split(" ").some((w) => SUPPORTS.get(w)?.includes(word));

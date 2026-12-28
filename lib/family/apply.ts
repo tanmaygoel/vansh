@@ -1,8 +1,9 @@
 import type { Change, Unsure } from "./changes";
 import type { Matches } from "./match";
+import { holdsTreeTogether } from "./remove";
 import { fixLatin, nameKey, nameKeys, sharesName } from "./names";
 import { nativeName, type Gender, type Link, type Person, type SiblingOrder, type Story, type Tree, type Word } from "./types";
-import { RELATION_STEPS, type RelationWord, type Step } from "./words";
+import { genderOf, RELATION_STEPS, type RelationWord, type Step } from "./words";
 import { askAboutYears, yearClashes } from "./years";
 
 export interface Question {
@@ -22,6 +23,8 @@ export interface Plan {
   remove: { people: string[]; links: string[]; orders: string[] };
   /** Two entries that turned out to be one person, in order. */
   merge: { gone: string; kept: string }[];
+  /** People the speaker said should not be on the tree. */
+  forget: string[];
   questions: Question[];
   problems: string[];
 }
@@ -33,6 +36,8 @@ export interface ApplyContext {
   newId: () => string;
   /** Which new names are someone already here. Without it, only equal names match. */
   matches?: Matches;
+  /** People who have talked here. Their recordings hang on them, so they stay. */
+  keep?: Set<string>;
 }
 
 /** Thrown when the words said do not settle one answer. The change is undone and the question is asked. */
@@ -53,6 +58,7 @@ const samePerson = (a: Person, b: Person): Question => ({
 
 class Draft {
   merge: Plan["merge"] = [];
+  forget: string[] = [];
   /** Things to check with the speaker about changes that were kept. */
   doubts: Question[] = [];
 
@@ -65,6 +71,7 @@ class Draft {
   fork(evidence: string): Draft {
     const copy = new Draft(structuredClone(this.tree), this.ctx, evidence);
     copy.merge = [...this.merge];
+    copy.forget = [...this.forget];
     copy.doubts = [...this.doubts];
     return copy;
   }
@@ -272,6 +279,47 @@ class Draft {
     }
   }
 
+  /** Takes away every tie, so that the person can be put somewhere else or removed. */
+  private untie(id: string): void {
+    this.tree.links = this.tree.links.filter((l) => l.from_person !== id && l.to_person !== id);
+    this.tree.orders = this.tree.orders.filter((o) => o.older !== id && o.younger !== id);
+  }
+
+  /** The speaker says that someone is a mama and not a chacha. */
+  move(id: string, of: string, word: RelationWord): void {
+    const p = this.get(id);
+    if (id === of) throw new Impossible("A person cannot be their own relative.");
+    if (holdsTreeTogether(this.tree, id)) {
+      throw new Ask({ text: `${nativeName(p)} से और लोग भी जुड़े हैं। वे आपके क्या लगते हैं?`, about: id, on_yes: null });
+    }
+    this.untie(id);
+    p.gender = genderOf(word) ?? p.gender;
+    this.relate(id, word, of);
+  }
+
+  /** The speaker says that someone is not in the family. */
+  forgetPerson(id: string): void {
+    if (this.ctx.keep?.has(id)) throw new Impossible("Someone who has talked here stays on the tree.");
+    const p = this.get(id);
+    if (holdsTreeTogether(this.tree, id)) {
+      Object.assign(p, { names: {}, nicknames: [], living: null, place: null, birth_year: null, death_year: null, is_placeholder: true, confirmed: false });
+      return;
+    }
+    this.untie(id);
+    this.tree.people = this.tree.people.filter((x) => x.id !== id);
+    this.forget.push(id);
+  }
+
+  /** Follows a relation word from one person and puts another at the end of it. */
+  relate(target: string, word: RelationWord, of: string): void {
+    const steps: Step[] = RELATION_STEPS[word];
+    const last = steps.at(-1)!;
+    let at = of;
+    for (const step of steps.slice(0, -1)) at = this.through(at, step, target, last);
+    this.place(at, last, target);
+    this.doubtUnnamed(at, last, target);
+  }
+
   /** Puts `target` one step away from `from`. */
   place(from: string, step: Step, target: string): void {
     switch (step.to) {
@@ -463,20 +511,22 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
           useGuess(d, idOf(c.from));
           useGuess(d, idOf(c.to));
           return c.type === "parent_of" ? d.addParent(idOf(c.from), idOf(c.to)) : d.addSpouse(idOf(c.from), idOf(c.to));
-        case "add_relation": {
-          const steps: Step[] = RELATION_STEPS[c.word];
-          const last = steps.at(-1)!;
-          const target = idOf(c.person);
-          let at = idOf(c.of);
-          for (const step of steps.slice(0, -1)) at = d.through(at, step, target, last);
-          d.place(at, last, target);
-          d.doubtUnnamed(at, last, target);
+        case "add_relation":
+          return d.relate(idOf(c.person), c.word, idOf(c.of));
+        case "move_person":
+          return d.move(idOf(c.person), idOf(c.of), c.word);
+        case "remove_person":
+          return d.forgetPerson(idOf(c.person));
+        case "rename_person": {
+          const p = d.get(idOf(c.person));
+          p.names = { latin: fixLatin(c.name, c.name_latin), native: c.name.trim() };
+          p.is_placeholder = false;
         }
       }
     });
   }
 
-  for (const id of guessed.keys()) useGuess(draft, id);
+  for (const id of guessed.keys()) if (draft.tree.people.some((p) => p.id === id)) useGuess(draft, id);
 
   // A relation is what was said, so when years do not fit it is the newly heard year that waits for an answer.
   for (const clash of yearClashes(draft.tree)) {
@@ -536,6 +586,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
       orders: gone(before.orders, tree.orders),
     },
     merge: draft.merge,
+    forget: draft.forget,
     questions: once.map((q) => ({ ...q, about: q.about && present.has(q.about) ? q.about : null })),
     problems,
   };

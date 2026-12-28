@@ -46,6 +46,7 @@ export function VoiceNote({ token, people, language, onTree }: { token: string; 
       cutter.flush();
       if (pieces.length === 0) throw new Error("No speech was found in that recording.");
       const next = new Sender(`/api/f/${token}`, {
+        heard: () => {},
         line: (l) => setLines((all) => [...all, l]),
         tree: onTree,
         unsent: report,

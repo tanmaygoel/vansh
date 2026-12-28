@@ -21,7 +21,7 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - A demo family on the home page, with computer-made voices, that works without a microphone (`lib/demo.ts`, voices made at build time by `scripts/demo-voices.ts`)
 - Tap a person to hear the real recording. Each word is marked as it is spoken, and people light up on the tree when they are named. Stories can be read and heard in Hindi or English
 - Open to everyone, with no account or passcode. Daily limits for each family, each network and the whole site keep one visitor from using up the Sarvam credits (`lib/limits.ts`)
-- Short follow-up questions, spoken aloud, chosen from what the tree is missing
+- Questions in a fixed order, the whole tree first and then each person, spoken aloud and never asked twice (`lib/family/agenda.ts`)
 - Anything unclear is asked back to the speaker and not saved
 - A link for each relative that opens like a phone call: answer, hear one question, and talk. No account (`app/call/`)
 - Typing instead of talking, for anyone who cannot speak just now: write an answer in Hindi, English or a mix, or pick a relation and give a name. A picked relation goes on the tree by rule, with no model (`lib/family/pick.ts`)

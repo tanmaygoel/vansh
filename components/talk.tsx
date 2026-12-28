@@ -3,26 +3,27 @@
 import { useState } from "react";
 import { displayName, type Person, type Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
+import { Turn } from "./turn";
 import { TypeAnswer } from "./type-answer";
 import { Unsent, useConversation } from "./use-conversation";
 
 interface Props {
   token: string;
-  teller: Person;
+  /** Whoever started the family. */
+  first: Person;
   language: Language;
   tree: Tree;
   onTree: (tree: Tree) => void;
 }
 
-export function Talk({ token, teller, language, tree, onTree }: Props) {
+export function Talk({ token, first, language, tree, onTree }: Props) {
   const [typing, setTyping] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const { state, question, lines, speaking, unsent, error, muted, start, stop, toggleMute, sender } = useConversation({
-    token,
-    teller: teller.id,
-    language,
-    onTree,
-  });
+  const [who, setWho] = useState(first.id);
+  const named = tree.people.filter((p) => !p.is_placeholder);
+  const teller = named.find((p) => p.id === who) ?? first;
+  const talk = useConversation({ token, teller: teller.id, language, onTree });
+  const { state, unsent, error, muted, start, stop, toggleMute, sender } = talk;
 
   const name = displayName(teller);
   if (typing) {
@@ -36,6 +37,25 @@ export function Talk({ token, teller, language, tree, onTree }: Props) {
     <section className="talk" aria-label="Conversation">
       {state === "idle" ? (
         <>
+          {named.length > 1 && (
+            <label>
+              Who is talking?
+              <select
+                value={teller.id}
+                disabled={unsent.count > 0}
+                onChange={(e) => {
+                  setWho(e.target.value);
+                  setAgreed(false);
+                }}
+              >
+                {named.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {displayName(p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="check">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             <span>
@@ -54,13 +74,10 @@ export function Talk({ token, teller, language, tree, onTree }: Props) {
         </>
       ) : (
         <>
-          <p className="question" lang={language} aria-live="polite">
-            {muted ? "You ask, Vansh listens." : question || (state === "starting" ? "…" : "")}
+          <p className="soft fine">
+            Talking with <b>{name}</b>. Everything said now is taken as {name}&rsquo;s words.
           </p>
-          <p className="state">
-            <span className={speaking ? "dot on" : "dot"} />
-            {state === "starting" ? "Getting ready" : speaking ? "Listening" : "Go ahead, take your time"}
-          </p>
+          <Turn token={token} talk={talk} language={language} tree={tree} onTree={onTree} />
           <div className="buttons">
             <button className="button plain" onClick={toggleMute}>
               {muted ? "Let Vansh ask" : "Mute questions"}
@@ -77,13 +94,6 @@ export function Talk({ token, teller, language, tree, onTree }: Props) {
         </p>
       )}
       <Unsent unsent={unsent} sender={sender} />
-      {lines.length > 0 && (
-        <div className="said soft" lang={language}>
-          {lines.map((l) => (
-            <p key={l.id}>{l.text}</p>
-          ))}
-        </div>
-      )}
     </section>
   );
 }

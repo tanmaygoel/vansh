@@ -4,21 +4,34 @@ import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
 import { Finished, post } from "@/lib/post";
 
-/** How long the speaker must be silent before the next question. */
-const THINKING_TIME = 2_500;
+/** How long the speaker must be silent before the next question. A story is given longer, so that it is not cut short. */
+const THINKING_TIME = 1_600;
+const STORY_TIME = 4_000;
 const RETRY_WAITS = [1_000, 3_000];
 
 interface Piece {
   id: string;
   audio: Blob;
   heard: boolean;
+  text: string;
 }
 export interface Line {
   id: string;
   text: string;
 }
+/** What came of one piece of speech. "nothing" is noise, or something that did not answer the question. */
+export interface Heard {
+  id: string;
+  text: string;
+  result: "learned" | "passed" | "nothing";
+  /** People who were put on the tree by it. */
+  added: string[];
+}
+/** Whose turn it is, so that nobody has to guess whether to speak or to wait. */
+export type Phase = "vansh" | "yours" | "hearing" | "working" | "closed";
 export interface SenderEvents {
   line: (line: Line) => void;
+  heard: (heard: Heard) => void;
   tree: (tree: Tree) => void;
   unsent: (count: number, stuck: string) => void;
   /** The day's limit is reached. */
@@ -48,7 +61,7 @@ export class Sender {
   }
 
   add(samples: Float32Array): void {
-    this.queue.push({ id: crypto.randomUUID(), audio: toWav(samples), heard: false });
+    this.queue.push({ id: crypto.randomUUID(), audio: toWav(samples), heard: false, text: "" });
     this.report();
     void this.send();
   }
@@ -66,13 +79,16 @@ export class Sender {
           form.set("audio", piece.audio);
           const { transcript } = await post<{ transcript: string }>(`${this.api}/clips`, form);
           piece.heard = true;
+          piece.text = transcript;
           if (transcript) this.on.line({ id: piece.id, text: transcript });
           else {
             this.queue.shift();
             continue;
           }
         }
-        this.on.tree((await post<{ tree: Tree }>(`${this.api}/clips/${piece.id}/understand`)).tree);
+        const { tree, heard = "learned", added = [] } = await post<{ tree: Tree; heard?: Heard["result"]; added?: string[] }>(`${this.api}/clips/${piece.id}/understand`);
+        this.on.tree(tree);
+        this.on.heard({ id: piece.id, text: piece.text, result: heard, added });
         this.queue.shift();
         failures = 0;
         this.report();
@@ -108,8 +124,17 @@ export class Conversation {
   private playing = false;
   stopped = false;
   private lastSound = 0;
-  /** True once something was said since the last question. */
+  /** True once something that answers the question was understood. Noise in the room does not count. */
   private answered = false;
+  /** The speaker said that the answer is complete, so there is nothing to wait for. */
+  private hurry = false;
+  private patience = THINKING_TIME;
+  /** In a noisy room the microphone is open only between two taps. */
+  private byTap = false;
+  private open = false;
+  /** Another question was asked for while this one was being spoken. */
+  private again = false;
+  private phase: Phase | null = null;
   private muted = false;
   private sound: AudioBufferSourceNode | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -118,9 +143,16 @@ export class Conversation {
 
   constructor(
     private readonly api: string,
-    private readonly on: SenderEvents & { question: (text: string) => void; speaking: (now: boolean) => void },
+    private readonly on: SenderEvents & { question: (text: string) => void; phase: (now: Phase) => void },
   ) {
-    this.sender = new Sender(api, { ...on, finished: (message) => this.finish(message) });
+    this.sender = new Sender(api, {
+      ...on,
+      heard: (heard) => {
+        if (heard.result !== "nothing") this.answered = true;
+        on.heard(heard);
+      },
+      finished: (message) => this.finish(message),
+    });
   }
 
   async start(teller: string | undefined, language: Language): Promise<void> {
@@ -135,22 +167,66 @@ export class Conversation {
     const down = downsampler(this.context.sampleRate);
     mic.port.onmessage = (e: MessageEvent<Float32Array>) => {
       const samples = down(e.data);
-      if (this.playing || this.stopped) return;
+      if (this.playing || this.stopped || (this.byTap && !this.open)) return;
       this.cutter.push(samples);
-      if (this.cutter.speaking) {
-        this.lastSound = Date.now();
-        this.answered = true;
-      }
-      this.on.speaking(this.cutter.speaking);
+      if (this.cutter.speaking) this.lastSound = Date.now();
+      this.show();
     };
     this.context.createMediaStreamSource(this.stream).connect(mic);
     this.lock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
     if (!this.muted) await this.ask();
     if (this.stopped) return;
     this.timer = setInterval(() => {
-      const quiet = !this.cutter.speaking && Date.now() - this.lastSound > THINKING_TIME;
-      if (!this.muted && this.answered && quiet && this.sender.isIdle) void this.ask();
-    }, 300);
+      const quiet = !this.cutter.speaking && (this.hurry || Date.now() - this.lastSound > this.patience);
+      if (this.sender.isIdle) this.hurry &&= this.answered;
+      if (!this.muted && !this.open && this.answered && quiet && this.sender.isIdle) void this.ask();
+      this.show();
+    }, 200);
+  }
+
+  private show(): void {
+    let now: Phase = "yours";
+    if (this.playing) now = "vansh";
+    else if (this.cutter.speaking || this.open) now = "hearing";
+    // The next question is on its way, unless this is a story, which may well go on.
+    else if (this.asking || !this.sender.isIdle || (this.answered && !this.muted && this.patience === THINKING_TIME)) now = "working";
+    else if (this.byTap) now = "closed";
+    if (now === this.phase || this.stopped || !this.stream) return;
+    this.phase = now;
+    this.on.phase(now);
+  }
+
+  /** "That is my answer": sends it now, without waiting for a pause. */
+  done(): void {
+    this.open = false;
+    this.cutter.flush();
+    this.hurry = true;
+    this.show();
+  }
+
+  /** Leaves the question and asks another. */
+  skip(): void {
+    this.open = false;
+    this.cutter.reset();
+    this.again = this.asking;
+    this.sound?.stop();
+    void this.ask();
+  }
+
+  /** For a noisy room: listens only from a tap until the answer is done. */
+  tapToTalk(on: boolean): void {
+    this.cutter.reset();
+    this.byTap = on;
+    this.open = false;
+    this.show();
+  }
+
+  /** The tap that opens the microphone. It also cuts the question short. */
+  talk(): void {
+    this.sound?.stop();
+    this.cutter.reset();
+    this.open = true;
+    this.show();
   }
 
   /** While muted, Vansh only listens, so a relative can ask the questions. */
@@ -167,7 +243,6 @@ export class Conversation {
     this.stream?.getTracks().forEach((t) => t.stop());
     void this.lock?.release();
     void this.context.close();
-    this.on.speaking(false);
   }
 
   private finish(message: string): void {
@@ -181,18 +256,28 @@ export class Conversation {
   private async ask(): Promise<void> {
     if (this.asking) return;
     this.asking = true;
-    this.answered = false;
+    this.answered = this.hurry = false;
+    this.show();
     try {
-      const q = await post<{ text: string | null; audio: string | null }>(`${this.api}/question`, { session: this.sender.session });
-      if (this.stopped || this.muted || !q.text) return;
-      this.on.question(q.text);
+      const q = await post<{ text: string | null; audio: string | null; story?: boolean }>(`${this.api}/question`, { session: this.sender.session });
+      if (this.stopped || this.muted) return;
+      this.patience = q.story ? STORY_TIME : THINKING_TIME;
+      this.on.question(q.text ?? "");
+      if (!q.text) return;
       // If they have started talking again, show the question but do not talk over them.
       if (q.audio && !this.cutter.speaking) await this.play(q.audio);
     } catch (e) {
       if (e instanceof Finished) return this.finish(e.message);
       // A missed question is not worth interrupting the speaker for. The next pause tries again.
+      this.answered = true;
+      this.lastSound = Date.now() + RETRY_WAITS[1]!;
     } finally {
       this.asking = false;
+      this.show();
+    }
+    if (this.again && !this.stopped) {
+      this.again = false;
+      await this.ask();
     }
   }
 
@@ -205,12 +290,29 @@ export class Conversation {
     source.connect(this.context.destination);
     this.playing = true;
     this.cutter.reset();
+    this.show();
     this.sound = source;
     source.start();
     await Promise.race([new Promise((r) => (source.onended = r)), wait(sound.duration * 1000 + 1000)]);
-    await wait(200);
     this.sound = null;
+    if (this.stopped) return;
+    if (!this.again) {
+      this.chime();
+      await wait(200);
+    }
     this.playing = false;
+  }
+
+  /** A short soft note that says: your turn. */
+  private chime(): void {
+    const [note, volume, now] = [this.context.createOscillator(), this.context.createGain(), this.context.currentTime];
+    note.frequency.value = 660;
+    volume.gain.setValueAtTime(0, now);
+    volume.gain.linearRampToValueAtTime(0.12, now + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    note.connect(volume).connect(this.context.destination);
+    note.start();
+    note.stop(now + 0.18);
   }
 }
 

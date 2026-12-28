@@ -6,6 +6,7 @@ import type { Language } from "@/lib/languages";
 import { post } from "@/lib/post";
 import { FamilyTree } from "./family-tree";
 import { familySource } from "./person-panel";
+import { Turn } from "./turn";
 import { TypeAnswer } from "./type-answer";
 import { Unsent, useConversation } from "./use-conversation";
 
@@ -28,8 +29,6 @@ const HINDI = {
   later: "कोई जल्दी नहीं। जब भी फ़ुर्सत हो, इसी लिंक से बात कर सकते हैं।",
   now: "अब बात कर सकते हैं",
   connecting: "जोड़ रहे हैं",
-  listening: "सुन रहे हैं",
-  goAhead: "बोलिए, आराम से",
   thanks: (name: string) => `धन्यवाद, ${name} जी।`,
   nothing: "कुछ रिकॉर्ड नहीं हुआ। जब चाहें, फिर से बात कर सकते हैं।",
   added: (names: string) => `आपने परिवार में ${names} को जोड़ा। यह रहा आपका परिवार, आपकी नज़र से।`,
@@ -48,8 +47,6 @@ const ENGLISH: typeof HINDI = {
   later: "No hurry. This link will work whenever you have a few minutes.",
   now: "I can talk now",
   connecting: "Connecting",
-  listening: "Listening",
-  goAhead: "Go ahead, take your time",
   thanks: (name) => `Thank you, ${name}.`,
   nothing: "Nothing was recorded. You can call back whenever you like.",
   added: (names) => `You added ${names} to the family. Here is the tree as you see it.`,
@@ -91,7 +88,7 @@ export function Call({ token, family, person, question: first, language, initial
         </header>
         <div className="leaf">
           <Unsent unsent={talk.unsent} sender={talk.sender} />
-          <p lang={lang}>{talk.lines.length === 0 && !wrote ? t.nothing : added.length ? t.added(added.map(isHindi ? nativeName : displayName).join(", ")) : talk.lines.length ? t.kept : t.wrote}</p>
+          <p lang={lang}>{talk.spoken === 0 && !wrote ? t.nothing : added.length ? t.added(added.map(isHindi ? nativeName : displayName).join(", ")) : talk.spoken ? t.kept : t.wrote}</p>
           <button className="button plain" onClick={() => setStage("ringing")}>
             {t.more}
           </button>
@@ -136,13 +133,11 @@ export function Call({ token, family, person, question: first, language, initial
           वंश
         </p>
         <h1>{family}</h1>
-        <p>{isTalking ? (talk.state === "starting" ? t.connecting : talk.speaking ? t.listening : t.goAhead) : t.asks(name)}</p>
+        <p>{isTalking ? (talk.state === "starting" ? t.connecting : name) : t.asks(name)}</p>
       </div>
       {isTalking ? (
         <>
-          <p className="question" lang={language} aria-live="polite">
-            {talk.question || first}
-          </p>
+          <Turn token={token} talk={talk} language={language} tree={tree} first={first} onTree={setTree} />
           <div className="answers">
             <button
               className="answer no"
