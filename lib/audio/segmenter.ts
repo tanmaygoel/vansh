@@ -3,7 +3,8 @@ const FRAME = 320; // 20 ms
 const ms = (n: number) => Math.round(n / 20);
 
 const START_AFTER = ms(60);
-const PAUSE = ms(700);
+/** Long enough for an older speaker to look for a name without the sentence being cut in two. */
+const PAUSE = ms(1_000);
 /** Once a piece is long, a shorter breath is enough, so names reach the tree sooner. */
 const LONG = ms(8_000);
 const SHORT_PAUSE = ms(260);

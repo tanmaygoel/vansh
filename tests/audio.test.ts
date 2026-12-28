@@ -23,6 +23,9 @@ describe("Segmenter", () => {
   it("does not cut at a short breath", () => {
     expect(pieces(hush(1), tone(2), hush(0.4), tone(2), hush(1))).toHaveLength(1);
   });
+  it("waits while a speaker looks for a name", () => {
+    expect(pieces(hush(1), tone(2), hush(0.9), tone(2), hush(1.5))).toHaveLength(1);
+  });
   it("cuts at a short breath once the piece is long", () => {
     expect(pieces(hush(1), tone(9), hush(0.4), tone(2), hush(1))).toHaveLength(2);
   });
