@@ -6,6 +6,12 @@ A parent speaks in Hindi, or a mix of Hindi and English. Vansh writes down what 
 
 Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More track.
 
+**[Open Vansh](https://vansh-orpin.vercel.app)** · [Talk to it yourself](https://vansh-orpin.vercel.app/try), no sign-up · [Read the printed book](https://vansh-orpin.vercel.app/demo/book) · [Watch the tree draw itself](docs/tree-draws-itself.mp4) (40 seconds, silent)
+
+![The front page of Vansh, with the red cloth book of the invented Kesari family](docs/front-page.png)
+
+![Kiran is bua to Mohan, nanad to Pushpa, beti to Harinarayan and dada ki behen to Tara](docs/four-names.png)
+
 ## What works today
 
 - Talk to the page and watch people appear on the tree
