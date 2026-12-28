@@ -6,10 +6,10 @@
 export const LIMITS = {
   /** Calls for one family. */
   familyCalls: 200,
-  /** Calls for the whole site. More than one network can use up through its families. */
+  /** Calls for the whole site. This is what caps the cost of a day. */
   siteCalls: 1500,
   /** Families started from one network. Phones on the same mobile company, or one office, can share a network. */
-  familiesPerVisitor: 6,
+  familiesPerVisitor: 20,
 };
 
 export type Limits = typeof LIMITS;
