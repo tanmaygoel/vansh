@@ -153,7 +153,9 @@ export default function Home() {
           <li>
             <h3>Bulbul asks the next question</h3>
             <p>
-              <span lang="hi">{next.text}</span> {nextEnglish}
+              <b lang="hi">{next.text}</b>
+              <br />
+              {nextEnglish}
             </p>
           </li>
         </ol>
