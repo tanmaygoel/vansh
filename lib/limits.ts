@@ -9,7 +9,7 @@ export const LIMITS = {
   /** Calls for the whole site. This is what caps the cost of a day. */
   siteCalls: 1500,
   /** Families started from one network. Phones on the same mobile company, or one office, can share a network. */
-  familiesPerVisitor: 20,
+  familiesPerVisitor: 60,
 };
 
 export type Limits = typeof LIMITS;
