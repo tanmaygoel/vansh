@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { openFamily, spend } from "@/lib/access";
-import { answerTo, lastAsked, onlyCorrects, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
+import { answerTo, canWait, hasAnswer, lastAsked, onlyCorrects, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
 import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import { inBothScripts } from "@/lib/family/scripts";
@@ -72,12 +72,20 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
     plan.problems.unshift(...checked.problems);
     await db.commit(clip, plan);
     const { people, links, orders, stories } = plan.save;
-    const learned = [people, links, orders, stories, plan.forget, plan.remove.links, plan.questions].some((l) => l.length > 0);
+    // The same name said again is an answer too: it was right.
+    const isNameGiven = last?.expects?.kind === "rename" && checked.changes.some((c) => c.op === "rename_person");
+    const learned = isNameGiven || [people, links, orders, stories, plan.forget, plan.remove.links, plan.questions].some((l) => l.length > 0);
+    const isCorrection = learned && onlyCorrects(last?.expects ?? null, checked.changes, tree);
+    // Something else was said. It is kept, and the question comes round once more after the others.
+    if (learned && !isCorrection && last?.key && !hasAnswer(last.expects, checked.changes) && canWait(last, await db.askedKeys(family.id, session.id))) {
+      await db.postpone(session.id, last.id);
+    }
     const old = new Set(tree.people.filter((p) => !p.is_placeholder).map((p) => p.id));
     return Response.json({
       tree: await showTree(family.id),
-      heard: learned && onlyCorrects(last?.expects ?? null, checked.changes, tree) ? "corrected" : learned ? "learned" : (last?.on_yes || last?.expects) && saysNobody(clip.transcript) ? "passed" : "nothing",
+      heard: isCorrection ? "corrected" : learned ? "learned" : (last?.on_yes || last?.expects) && saysNobody(clip.transcript) ? "passed" : "nothing",
       added: people.filter((p) => !p.is_placeholder && !old.has(p.id)).map((p) => p.id),
+      renamed: checked.changes.flatMap((c) => (c.op === "rename_person" ? [c.person] : [])),
     });
   } catch (e) {
     return failFrom(e);

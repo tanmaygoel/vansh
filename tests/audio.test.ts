@@ -37,6 +37,9 @@ describe("Segmenter", () => {
   it("ignores silence and a single knock", () => {
     expect(pieces(hush(2), tone(0.1), hush(2))).toEqual([]);
   });
+  it("does not lose a short हाँ", () => {
+    expect(pieces(hush(2), tone(0.22), hush(2))).toHaveLength(1);
+  });
   it("sends the last words when stopped mid-sentence", () => {
     expect(pieces(hush(1), tone(1))).toHaveLength(1);
   });

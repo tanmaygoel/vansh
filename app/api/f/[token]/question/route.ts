@@ -1,29 +1,28 @@
 import { openFamily, spend } from "@/lib/access";
-import { nextStep } from "@/lib/family/agenda";
+import { askName, canWait, languageOf, lastAsked, LATER, nextStep } from "@/lib/family/agenda";
 import { forTranslation } from "@/lib/family/moments";
 import { nextQuestion } from "@/lib/family/interview";
 import { voiceOf } from "@/lib/family/voice";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { translateStory } from "@/lib/sarvam/translate";
-import type { Language } from "@/lib/languages";
 import { store } from "@/lib/store";
-import type { Clip } from "@/lib/store/types";
 
 export const maxDuration = 60;
 
-/** A family that chose Hindi may answer in English. Whole sentences of it get English questions, a name alone does not. */
-function languageOf(chosen: Language, last: Clip | undefined): Language {
-  const isPair = chosen === "hi-IN" || chosen === "en-IN";
-  const isSentence = !!last && last.transcript.split(/\s+/).length >= 4;
-  return isPair && isSentence && (last.language === "hi-IN" || last.language === "en-IN") ? last.language : chosen;
-}
+/** Said when the room is too loud to go on listening all the time. */
+const TAP: Partial<Record<string, string>> = {
+  "hi-IN": "आवाज़ साफ़ नहीं आ रही। अब बटन दबाकर बोलिए।",
+  "en-IN": "I cannot hear you clearly. Please press the button, then speak.",
+};
 
 /** Step 5: the next question, chosen by rule, and its sound. */
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   try {
     const family = await openFamily((await params).token);
     if (!family) return fail(404, "This family link does not work.");
-    const { session: sessionId, silent } = ((await req.json().catch(() => null)) ?? {}) as { session?: unknown; silent?: unknown };
+    /** `unanswered`: the last question met silence. `rename`: somebody tapped to correct this person's name. `say`: a line that is not a question. */
+    const body = ((await req.json().catch(() => null)) ?? {}) as { session?: unknown; silent?: unknown; unanswered?: unknown; rename?: unknown; say?: unknown };
+    const { session: sessionId, silent } = body;
     const db = store();
     const session = isUuid(sessionId) ? await db.session(family.id, sessionId) : null;
     if (!session) return fail(404, "This conversation has ended. Please start again.");
@@ -31,13 +30,37 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const [tree, stories, clips, questions, askedKeys] = await Promise.all([
       db.tree(family.id),
       db.stories(family.id),
-      db.recentClips(session.id, 2),
+      db.recentClips(session.id, 8),
       db.questions(session.id),
       db.askedKeys(family.id, session.id),
     ]);
-    const language = languageOf(session.language, clips.at(-1));
+    const language = languageOf(session.language, clips);
     // Whoever is typing reads the question.
     const sound = async (text: string, general: boolean) => (silent === true ? null : ((await voiceOf(text, language, family.id, general))?.toString("base64") ?? null));
+
+    if (body.say === "tap") {
+      const text = TAP[language] ?? null;
+      return Response.json({ text, audio: text && (await sound(text, true)) });
+    }
+    /** Hindi is written by rule. Every other language is made from it, and the names in it must not change on the way. */
+    const inOwnWords = (text: string) => (language === "hi-IN" ? text : spend(family.id, () => translateStory(forTranslation(text, tree.people, language), "hi-IN", language)));
+
+    const last = lastAsked(questions);
+    const person = tree.people.find((p) => p.id === body.rename && !p.is_placeholder);
+    if (person) {
+      // The question that was open is asked again once the name is right.
+      if (last && last.expects?.kind !== "rename") await db.reopen(session.id, last.id);
+      const step = askName(person, language === "en-IN" ? "en" : "hi");
+      const text = language === "en-IN" ? step.text : await inOwnWords(step.text);
+      const audio = await sound(text, false);
+      await db.markAsked(session, { id: null, text, about: person.id, key: step.key, expects: step.expects });
+      return Response.json({ text, audio, story: false, about: person.id, expects: step.expects });
+    }
+    if (body.unanswered === true && last && canWait(last, askedKeys)) {
+      await db.postpone(session.id, last.id);
+      askedKeys.delete(last.key!);
+      askedKeys.add(LATER + last.key);
+    }
 
     // One unclear thing about a person is asked once. After that the tree matters more.
     const wasAsked = new Set(questions.filter((q) => q.asked_at && !q.key && q.about).map((q) => q.about));
@@ -47,19 +70,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       const text =
         clips.length === 0
           ? unclear.text
-          : language === "hi-IN"
-            ? unclear.text
-            : // These are written in Hindi, and the names in them must not change on the way.
-              await spend(family.id, () => translateStory(forTranslation(unclear.text, tree.people, language), "hi-IN", language));
+          : await inOwnWords(unclear.text);
       if (text) {
         const audio = await sound(text, false);
         await db.markAsked(session, { id: unclear.id, text, about: unclear.about, key: null, expects: null });
-        return Response.json({ text, audio, story: false });
+        return Response.json({ text, audio, story: false, about: unclear.about, expects: null });
       }
     }
 
     const step = nextStep(tree, stories, session.teller_person, askedKeys, language === "en-IN" ? "en" : "hi");
-    if (!step) return Response.json({ text: null, audio: null, story: true });
+    if (!step) return Response.json({ text: null, audio: null, story: true, expects: null });
     const isWritten = language === "hi-IN" || language === "en-IN";
     const inWords = isWritten
       ? null
@@ -67,7 +87,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const text = inWords?.text ?? step.text;
     const audio = await sound(text, step.general);
     await db.markAsked(session, { id: null, text, about: step.about, key: step.key, expects: step.expects });
-    return Response.json({ text, audio, story: step.part === "details" });
+    return Response.json({ text, audio, story: step.part === "details", about: step.about, expects: step.expects });
   } catch (e) {
     return failFrom(e);
   }

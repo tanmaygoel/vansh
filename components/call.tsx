@@ -87,12 +87,12 @@ export function Call({ token, family, person, question: first, language, initial
           <h1 lang={lang}>{t.thanks(name)}</h1>
         </header>
         <div className="leaf">
-          <Unsent unsent={talk.unsent} sender={talk.sender} />
+          <Unsent unsent={talk.unsent} sender={talk.sender} language={language} />
           <p lang={lang}>{talk.spoken === 0 && !wrote ? t.nothing : added.length ? t.added(added.map(isHindi ? nativeName : displayName).join(", ")) : talk.spoken ? t.kept : t.wrote}</p>
           <button className="button plain" onClick={() => setStage("ringing")}>
             {t.more}
           </button>
-          <FamilyTree tree={tree} rootId={person.id} fresh={new Set(added.map((p) => p.id))} source={source} onTree={setTree} startIn={language} />
+          <FamilyTree tree={tree} rootId={person.id} fresh={new Set(added.map((p) => p.id))} list source={source} onTree={setTree} startIn={language} />
         </div>
       </main>
     );
@@ -137,7 +137,7 @@ export function Call({ token, family, person, question: first, language, initial
       </div>
       {isTalking ? (
         <>
-          <Turn token={token} talk={talk} language={language} tree={tree} first={first} onTree={setTree} />
+          <Turn token={token} talk={talk} language={language} tree={tree} viewer={person.id} first={first} onTree={setTree} />
           <div className="answers">
             <button
               className="answer no"

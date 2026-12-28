@@ -47,6 +47,9 @@ class Ask extends Error {
   }
 }
 
+/** Thrown when someone who is married would get another husband or wife. */
+class AnotherMarriage extends Ask {}
+
 /** Thrown when a change cannot be true, such as a person being their own ancestor. */
 class Impossible extends Error {}
 
@@ -59,6 +62,17 @@ const samePerson = (a: Person, b: Person, whose = ""): Question => ({
   about: b.id,
   on_yes: { op: "same_person", a: a.id, b: b.id, ...YES },
 });
+
+const howRelated = (p: Person): string => `आप${p.gender === "f" ? "की क्या लगती" : "के क्या लगते"} हैं?`;
+
+const secondMarriage = (of: Person, another: Person): Question => {
+  const isWoman = another.gender === "f" || (another.gender === null && of.gender === "m");
+  return {
+    text: `क्या ${nativeName(another)} जी ${nativeName(of)} जी ${isWoman ? "की दूसरी पत्नी" : "के दूसरे पति"} हैं?`,
+    about: another.id,
+    on_yes: { op: "add_link", type: "spouse_of", from: of.id, to: another.id, again: true, ...YES },
+  };
+};
 
 class Draft {
   merge: Plan["merge"] = [];
@@ -161,7 +175,7 @@ class Draft {
   setGender(id: string, gender: Gender): void {
     const p = this.get(id);
     if (p.gender && p.gender !== gender) {
-      throw new Ask({ text: `${nativeName(p)} के बारे में फिर से बताइए, वे आपके क्या लगते हैं?`, about: id, on_yes: null });
+      throw new Ask({ text: `${nativeName(p)} के बारे में फिर से बताइए, वे ${howRelated(p)}`, about: id, on_yes: null });
     }
     p.gender = gender;
   }
@@ -251,13 +265,21 @@ class Draft {
     this.link("parent_of", parent, child);
   }
 
-  addSpouse(a: string, b: string): void {
+  addSpouse(a: string, b: string, again = false): void {
     if (a === b) throw new Impossible("A person cannot be their own spouse.");
+    if (this.isAncestor(a, b) || this.isAncestor(b, a)) throw new Impossible("A person cannot be married to their own ancestor.");
     const current = this.spouses(a);
     if (current.some((p) => p.id === b)) return;
-    const [existing] = current;
-    if (existing) this.sameSlot(existing.id, b);
-    else this.link("spouse_of", a, b);
+    const [pa, pb] = [this.get(a), this.get(b)];
+    const existing = current.find((p) => p.is_placeholder) ?? current[0];
+    if (existing && (existing.is_placeholder || pb.is_placeholder || sharesName(existing, pb))) {
+      this.sameSlot(existing.id, b);
+      return;
+    }
+    if (!again && existing) throw new AnotherMarriage(secondMarriage(pa, pb));
+    // The other way round: "Ramesh's wife is Pushpa" when Pushpa is Mohan's wife.
+    if (!again && !pa.is_placeholder && this.spouses(b).some((p) => !p.is_placeholder)) throw new AnotherMarriage(secondMarriage(pb, pa));
+    this.link("spouse_of", a, b);
   }
 
   addOrder(older: string, younger: string): void {
@@ -306,7 +328,7 @@ class Draft {
     const p = this.get(id);
     if (id === of) throw new Impossible("A person cannot be their own relative.");
     if (holdsTreeTogether(this.tree, id)) {
-      throw new Ask({ text: `${nativeName(p)} से और लोग भी जुड़े हैं। वे आपके क्या लगते हैं?`, about: id, on_yes: null });
+      throw new Ask({ text: `${nativeName(p)} से और लोग भी जुड़े हैं। वे ${howRelated(p)}`, about: id, on_yes: null });
     }
     this.untie(id);
     p.gender = genderOf(word) ?? p.gender;
@@ -465,7 +487,8 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
         draft.fork(c.evidence).relate(id, c.word, c.of);
         return true;
       } catch (e) {
-        return !(e instanceof Impossible);
+        // Sooner two people with one name than one person married twice, which would have been said.
+        return !(e instanceof Impossible || e instanceof AnotherMarriage);
       }
     });
 
@@ -538,7 +561,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
         case "add_link":
           useGuess(d, idOf(c.from));
           useGuess(d, idOf(c.to));
-          return c.type === "parent_of" ? d.addParent(idOf(c.from), idOf(c.to)) : d.addSpouse(idOf(c.from), idOf(c.to));
+          return c.type === "parent_of" ? d.addParent(idOf(c.from), idOf(c.to)) : d.addSpouse(idOf(c.from), idOf(c.to), c.again);
         case "add_relation":
           return d.relate(idOf(c.person), c.word, idOf(c.of));
         case "move_person":
@@ -579,7 +602,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     const p = draft.tree.people.find((x) => x.id === id);
     if (!p || placed.has(id) || before.people.some((x) => x.id === id) || [...questions, ...draft.doubts].some((q) => q.about === id)) continue;
     if (unsure.some((u) => u.about && idOf(u.about) === id)) continue;
-    questions.push({ text: `${nativeName(p)} आपके क्या लगते हैं?`, about: id, on_yes: null });
+    questions.push({ text: `${nativeName(p)} ${howRelated(p)}`, about: id, on_yes: null });
   }
 
   for (const u of unsure) questions.push({ text: u.question, about: u.about ? idOf(u.about) : null, on_yes: null });

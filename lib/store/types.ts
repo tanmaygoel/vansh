@@ -103,6 +103,10 @@ export interface Store {
   /** Oldest first. */
   questions(sessionId: string): Promise<AskedQuestion[]>;
   markAsked(session: Session, question: { id: string | null; text: string; about: string | null; key: string | null; expects: Expects | null }): Promise<void>;
+  /** Renames the key of a question that got no answer, so that it comes round once more. */
+  postpone(sessionId: string, questionId: string): Promise<void>;
+  /** Takes back a question that something more urgent has interrupted. It is asked again next. */
+  reopen(sessionId: string, questionId: string): Promise<void>;
   /** What this family has been asked already. A question left on the screen when a conversation stopped can be asked again. */
   askedKeys(familyId: string, sessionId: string): Promise<Set<string>>;
   audio(path: string): Promise<ArrayBuffer | null>;

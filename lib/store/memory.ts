@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { LATER } from "@/lib/family/agenda";
 import type { Story, Tree } from "@/lib/family/types";
 import type { AskedQuestion, Clip, Family, Invite, Session, Store } from "./types";
 
@@ -167,6 +168,16 @@ export function memoryStore(): Store {
       const waiting = list.find((x) => x.id === q.id);
       if (waiting) Object.assign(waiting, { text: q.text, key: q.key, expects: q.expects, asked_at });
       else list.push({ id: randomUUID(), text: q.text, about: q.about, on_yes: null, key: q.key, expects: q.expects, asked_at });
+    },
+    async postpone(sessionId, id) {
+      const q = questions.get(sessionId)?.find((x) => x.id === id);
+      if (q?.key) q.key = LATER + q.key;
+    },
+    async reopen(sessionId, id) {
+      const list = questions.get(sessionId) ?? [];
+      const q = list.find((x) => x.id === id);
+      if (q?.key) list.splice(list.indexOf(q), 1);
+      else if (q) q.asked_at = null;
     },
     async askedKeys(familyId, sessionId) {
       const own = [...questions].filter(([id]) => sessions.get(id)?.family_id === familyId);

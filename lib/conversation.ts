@@ -1,7 +1,9 @@
 import { Segmenter } from "@/lib/audio/segmenter";
 import { downsampler, toWav } from "@/lib/audio/wav";
+import type { Expects } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
+import { Patience } from "@/lib/patience";
 import { Finished, post } from "@/lib/post";
 
 /** How long the speaker must be silent before the next question. A story is given longer, so that it is not cut short. */
@@ -26,9 +28,22 @@ export interface Heard {
   result: "learned" | "corrected" | "passed" | "nothing";
   /** People who were put on the tree by it. */
   added: string[];
+  /** People whose name was put right by it. */
+  renamed: string[];
 }
 /** Whose turn it is, so that nobody has to guess whether to speak or to wait. */
 export type Phase = "vansh" | "yours" | "hearing" | "working" | "closed";
+export interface Asked {
+  text: string;
+  /** Who it is about, and what its answer will be, so that the empty place can be shown. */
+  about: string | null;
+  expects: Expects | null;
+}
+/** Why a question is asked: `unanswered` when the last one met silence, `rename` when a name has to be put right. */
+interface Turn {
+  unanswered?: true;
+  rename?: string;
+}
 export interface SenderEvents {
   line: (line: Line) => void;
   heard: (heard: Heard) => void;
@@ -86,9 +101,9 @@ export class Sender {
             continue;
           }
         }
-        const { tree, heard = "learned", added = [] } = await post<{ tree: Tree; heard?: Heard["result"]; added?: string[] }>(`${this.api}/clips/${piece.id}/understand`);
+        const { tree, heard = "learned", added = [], renamed = [] } = await post<{ tree: Tree; heard?: Heard["result"]; added?: string[]; renamed?: string[] }>(`${this.api}/clips/${piece.id}/understand`);
         this.on.tree(tree);
-        this.on.heard({ id: piece.id, text: piece.text, result: heard, added });
+        this.on.heard({ id: piece.id, text: piece.text, result: heard, added, renamed });
         this.queue.shift();
         failures = 0;
         this.report();
@@ -117,10 +132,15 @@ export class Sender {
   }
 }
 
+const openMic = () =>
+  navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+
 /** One conversation: the microphone, the pieces of speech sent, and the questions spoken back. */
 export class Conversation {
   private context = new AudioContext();
   private stream: MediaStream | null = null;
+  private mic: AudioWorkletNode | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
   private lock: WakeLockSentinel | null = null;
   private asking = false;
   private playing = false;
@@ -130,12 +150,24 @@ export class Conversation {
   private answered = false;
   /** The speaker said that the answer is complete, so there is nothing to wait for. */
   private hurry = false;
-  private patience = THINKING_TIME;
+  private pause = THINKING_TIME;
   /** In a noisy room the microphone is open only between two taps. */
   private byTap = false;
   private open = false;
   /** Another question was asked for while this one was being spoken. */
-  private again = false;
+  private next: Turn | null = null;
+  /** A question that did not arrive, to be asked for again. */
+  private missing: Turn = {};
+  /** The question as it was spoken, for saying it once more. */
+  private spoken: AudioBuffer | null = null;
+  private isOpen = false;
+  /** When it became the speaker's turn. */
+  private since = 0;
+  /** Something earlier was put right, so the open question is said again. */
+  private remind = false;
+  /** What was heard before the microphone was closed is still coming in, and is no fault of the speaker. */
+  private settling = false;
+  private readonly patience = new Patience();
   private phase: Phase | null = null;
   private muted = false;
   private sound: AudioBufferSourceNode | null = null;
@@ -145,13 +177,20 @@ export class Conversation {
 
   constructor(
     private readonly api: string,
-    private readonly on: SenderEvents & { question: (text: string) => void; phase: (now: Phase) => void },
+    private readonly on: SenderEvents & { question: (asked: Asked) => void; phase: (now: Phase) => void; byTap: (on: boolean) => void },
   ) {
     this.sender = new Sender(api, {
       ...on,
       heard: (heard) => {
         if (heard.result === "learned" || heard.result === "passed") this.answered = true;
+        this.since = Date.now();
+        this.remind = heard.result === "corrected";
         on.heard(heard);
+        if (heard.result === "nothing" && !this.muted && !this.settling) this.miss();
+      },
+      line: (line) => {
+        this.patience.heard();
+        on.line(line);
       },
       finished: (message) => this.finish(message),
     });
@@ -160,30 +199,111 @@ export class Conversation {
   async start(teller: string | undefined, language: Language): Promise<void> {
     // Resumed straight away, because phones only allow sound that starts from a tap.
     void this.context.resume();
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    this.stream = await openMic();
     await this.sender.open({ teller, language });
     await this.context.audioWorklet.addModule("/mic-worklet.js");
-    const mic = new AudioWorkletNode(this.context, "mic", { numberOfOutputs: 0 });
+    this.mic = new AudioWorkletNode(this.context, "mic", { numberOfOutputs: 0 });
     const down = downsampler(this.context.sampleRate);
-    mic.port.onmessage = (e: MessageEvent<Float32Array>) => {
+    this.mic.port.onmessage = (e: MessageEvent<Float32Array>) => {
       const samples = down(e.data);
       if (this.playing || this.stopped || (this.byTap && !this.open)) return;
       this.cutter.push(samples);
       if (this.cutter.speaking) this.lastSound = Date.now();
       this.show();
     };
-    this.context.createMediaStreamSource(this.stream).connect(mic);
-    this.lock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
+    this.source = this.context.createMediaStreamSource(this.stream);
+    this.source.connect(this.mic);
+    await this.stayAwake();
+    document.addEventListener("visibilitychange", this.onReturn);
     if (!this.muted) await this.ask();
     if (this.stopped) return;
     this.timer = setInterval(() => {
-      const quiet = !this.cutter.speaking && (this.hurry || Date.now() - this.lastSound > this.patience);
-      if (this.sender.isIdle) this.hurry &&= this.answered;
-      if (!this.muted && !this.open && this.answered && quiet && this.sender.isIdle) void this.ask();
+      const quiet = !this.cutter.speaking && (this.hurry || Date.now() - this.lastSound > this.pause);
+      if (this.sender.isIdle) {
+        this.hurry &&= this.answered;
+        this.settling = false;
+      }
+      if (!this.muted && !this.open && this.answered && quiet && this.sender.isIdle) void this.ask(this.missing);
+      else this.wait();
       this.show();
     }, 200);
+  }
+
+  private async stayAwake(): Promise<void> {
+    this.lock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
+  }
+
+  /** A phone call or a locked screen can stop the sound and take the microphone away. Both are taken up again. */
+  private readonly onReturn = async () => {
+    if (document.hidden || this.stopped) return;
+    this.since = Date.now();
+    void this.context.resume();
+    void this.stayAwake();
+    if (this.stream?.getAudioTracks().some((t) => t.readyState === "live")) return;
+    try {
+      const stream = await openMic();
+      if (this.stopped) return stream.getTracks().forEach((t) => t.stop());
+      this.source?.disconnect();
+      this.stream = stream;
+      this.source = this.context.createMediaStreamSource(stream);
+      this.source.connect(this.mic!);
+      this.remind = true;
+    } catch (e) {
+      this.finish(micProblem(e));
+    }
+  };
+
+  /** While a question is open and nobody speaks: says it once more, and later asks something else. */
+  private wait(): void {
+    if (!this.isOpen || this.muted || this.asking || this.playing || this.open || this.answered || this.cutter.speaking || !this.sender.isIdle || document.hidden) return;
+    const quiet = Date.now() - Math.max(this.since, this.lastSound);
+    if (this.remind && quiet > THINKING_TIME) return void this.repeat();
+    const next = this.patience.silence(quiet, this.pause === STORY_TIME);
+    if (next === "repeat") void this.repeat();
+    if (next === "move on") void this.ask({ unanswered: true });
+  }
+
+  /** Something was said that did not fit. After two, listening all the time is not working. */
+  private miss(): void {
+    const next = this.patience.missed(this.byTap);
+    if (next === "move on") this.turnTo({ unanswered: true });
+    if (next !== "tap") return;
+    this.tapToTalk(true);
+    this.on.byTap(true);
+    this.settling = true;
+    void this.say(async () => {
+      const { audio } = await post<{ audio: string | null }>(`${this.api}/question`, { session: this.sender.session, say: "tap" });
+      return audio && this.byTap ? this.decode(audio) : null;
+    });
+  }
+
+  private async repeat(): Promise<void> {
+    this.remind = false;
+    await this.say(async () => this.spoken);
+  }
+
+  /** Speaks without asking anything new. */
+  private async say(what: () => Promise<AudioBuffer | null>): Promise<void> {
+    if (this.asking) return;
+    this.asking = true;
+    try {
+      const sound = await what();
+      if (sound && !this.stopped && !this.muted && !this.cutter.speaking && !this.open) await this.play(sound);
+    } catch {
+      // The same words are on the screen.
+    } finally {
+      this.asking = false;
+      this.since = Date.now();
+      this.show();
+    }
+    await this.takeUp();
+  }
+
+  /** Asks what was asked for while Vansh was speaking. */
+  private async takeUp(): Promise<void> {
+    const next = this.next;
+    this.next = null;
+    if (next && !this.stopped) await this.ask(next);
   }
 
   private show(): void {
@@ -191,7 +311,7 @@ export class Conversation {
     if (this.playing) now = "vansh";
     else if (this.cutter.speaking || this.open) now = "hearing";
     // The next question is on its way, unless this is a story, which may well go on.
-    else if (this.asking || !this.sender.isIdle || (this.answered && !this.muted && this.patience === THINKING_TIME)) now = "working";
+    else if (this.asking || !this.sender.isIdle || (this.answered && !this.muted && this.pause === THINKING_TIME)) now = "working";
     else if (this.byTap) now = "closed";
     if (now === this.phase || this.stopped || !this.stream) return;
     this.phase = now;
@@ -208,11 +328,20 @@ export class Conversation {
 
   /** Leaves the question and asks another. */
   skip(): void {
+    this.turnTo({});
+  }
+
+  /** Asks for the right name of someone, and then for what was asked before. */
+  correct(person: string): void {
+    this.turnTo({ rename: person });
+  }
+
+  private turnTo(turn: Turn): void {
     this.open = false;
     this.cutter.reset();
-    this.again = this.asking;
+    if (this.asking) this.next = turn;
     this.sound?.stop();
-    void this.ask();
+    if (!this.asking) void this.ask(turn);
   }
 
   /** For a noisy room: listens only from a tap until the answer is done. */
@@ -220,6 +349,7 @@ export class Conversation {
     this.cutter.reset();
     this.byTap = on;
     this.open = false;
+    this.since = Date.now();
     this.show();
   }
 
@@ -242,6 +372,7 @@ export class Conversation {
     this.cutter.flush();
     this.stopped = true;
     clearInterval(this.timer);
+    document.removeEventListener("visibilitychange", this.onReturn);
     this.stream?.getTracks().forEach((t) => t.stop());
     void this.lock?.release();
     void this.context.close();
@@ -255,37 +386,46 @@ export class Conversation {
     this.on.finished(message);
   }
 
-  private async ask(): Promise<void> {
+  private async ask(turn: Turn = {}): Promise<void> {
     if (this.asking) return;
     this.asking = true;
-    this.answered = this.hurry = false;
+    this.answered = this.hurry = this.remind = false;
+    this.missing = {};
     this.show();
     try {
-      const q = await post<{ text: string | null; audio: string | null; story?: boolean }>(`${this.api}/question`, { session: this.sender.session });
+      const q = await post<{ text: string | null; audio: string | null; story?: boolean; about?: string | null; expects?: Expects | null }>(`${this.api}/question`, {
+        session: this.sender.session,
+        ...turn,
+      });
       if (this.stopped || this.muted) return;
-      this.patience = q.story ? STORY_TIME : THINKING_TIME;
-      this.on.question(q.text ?? "");
-      if (!q.text) return;
+      this.pause = q.story ? STORY_TIME : THINKING_TIME;
+      this.isOpen = !!q.text;
+      this.spoken = null;
+      this.patience.asked();
+      this.on.question({ text: q.text ?? "", about: q.about ?? null, expects: q.expects ?? null });
+      if (!q.text || !q.audio) return;
+      this.spoken = await this.decode(q.audio);
       // If they have started talking again, show the question but do not talk over them.
-      if (q.audio && !this.cutter.speaking) await this.play(q.audio);
+      if (!this.cutter.speaking) await this.play(this.spoken);
     } catch (e) {
       if (e instanceof Finished) return this.finish(e.message);
       // A missed question is not worth interrupting the speaker for. The next pause tries again.
       this.answered = true;
+      this.missing = turn;
       this.lastSound = Date.now() + RETRY_WAITS[1]!;
     } finally {
       this.asking = false;
+      this.since = Date.now();
       this.show();
     }
-    if (this.again && !this.stopped) {
-      this.again = false;
-      await this.ask();
-    }
+    await this.takeUp();
   }
 
-  private async play(base64: string): Promise<void> {
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    const sound = await this.context.decodeAudioData(bytes.buffer);
+  private decode(base64: string): Promise<AudioBuffer> {
+    return this.context.decodeAudioData(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
+  }
+
+  private async play(sound: AudioBuffer): Promise<void> {
     if (this.stopped || this.muted) return;
     const source = this.context.createBufferSource();
     source.buffer = sound;
@@ -298,7 +438,7 @@ export class Conversation {
     await Promise.race([new Promise((r) => (source.onended = r)), wait(sound.duration * 1000 + 1000)]);
     this.sound = null;
     if (this.stopped) return;
-    if (!this.again) {
+    if (!this.next) {
       this.chime();
       await wait(200);
     }

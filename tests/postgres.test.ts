@@ -278,6 +278,26 @@ describe.each([
     expect([...(await db.askedKeys(session.family_id, later.id))]).toEqual([]);
   });
 
+  it("puts off a question that got no answer, and takes back one that was interrupted", async () => {
+    const { say, session } = await begin();
+    await say("bua", "Kiran");
+    const last = async () => (await db.questions(session.id)).filter((q) => q.asked_at).at(-1);
+    const keys = async () => [...(await db.askedKeys(session.family_id, session.id))];
+    await db.markAsked(session, { id: null, text: "Father?", about: null, key: "father", expects: null });
+    await db.postpone(session.id, (await last())!.id);
+    expect(await keys()).toEqual(["later:father"]);
+    await db.reopen(session.id, (await last())!.id);
+    expect(await keys()).toEqual([]);
+
+    const waiting = (await db.questions(session.id)).find((q) => q.text === "Kiran?")!;
+    await db.markAsked(session, waiting);
+    // Only a question with a key can be put off. One that came from something unclear is asked again as it was.
+    await db.postpone(session.id, waiting.id);
+    expect(await keys()).toEqual([]);
+    await db.reopen(session.id, waiting.id);
+    expect((await db.questions(session.id)).find((q) => q.id === waiting.id)).toMatchObject({ text: "Kiran?", asked_at: null });
+  });
+
   it("tracks which questions were asked", async () => {
     const { say, session } = await begin();
     await say("bua", "Kiran");

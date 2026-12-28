@@ -1,6 +1,7 @@
+import type { Language } from "@/lib/languages";
 import { correctedWord, hasRelationWord, supportsWord } from "./heard-words";
 import { asksToRemove, type Change } from "./changes";
-import { nameKeys, normalise, quotedIn } from "./names";
+import { nameKeys, normalise, quotedIn, sharesName } from "./names";
 import { displayName, nativeName, type Person, type Story, type Tree } from "./types";
 import { RELATION_STEPS, type RelationWord } from "./words";
 
@@ -9,7 +10,9 @@ export type Expects =
   /** Names. Someone named is `of`'s `m` if a man and `f` if a woman. */
   | { kind: "names"; of: string; m: RelationWord; f: RelationWord }
   /** Whether `person` is older or younger than `than`. */
-  | { kind: "age"; person: string; than: string };
+  | { kind: "age"; person: string; than: string }
+  /** The right name of someone whose name was heard wrongly. */
+  | { kind: "rename"; person: string };
 
 export interface Step {
   /** Asked once in a family, however many conversations it has. */
@@ -25,9 +28,13 @@ export interface Step {
 
 type Ask = [hi: string, en: string];
 
+/** Put before the key of a question that got no answer, so that it is asked once more when the other names are done. */
+export const LATER = "later:";
+
 /**
  * The next thing to ask, chosen by rule: the teller's own parents, brothers and sisters, marriage and children, then the
  * grandparents, uncles and aunts, then their families, and only then the stories. Null when nothing is left.
+ * A question that met only silence waits until the others of its part are done.
  */
 export function nextStep(tree: Tree, stories: Pick<Story, "people">[], tellerId: string, asked: Set<string>, language: "hi" | "en"): Step | null {
   const byId = new Map(tree.people.map((p) => [p.id, p]));
@@ -130,8 +137,19 @@ export function nextStep(tree: Tree, stories: Pick<Story, "people">[], tellerId:
   }
   if (!told.has(tellerId)) add(own("story"), tellerId, ["अब अपने बारे में बताइए। आपका बचपन कहाँ बीता?", "Now tell me about yourself. Where did you grow up?"], null, true, "details");
 
-  return steps.find((s) => !asked.has(s.key)) ?? null;
+  const rank = (s: Step) => (s.part === "tree" ? 0 : 2) + (asked.has(LATER + s.key) ? 1 : 0);
+  return steps.filter((s) => !asked.has(s.key)).toSorted((a, b) => rank(a) - rank(b))[0] ?? null;
 }
+
+/** Asks for the right name of someone, when a relative taps "correct the name". */
+export function askName(person: Person, language: "hi" | "en"): Step {
+  const text = language === "hi" ? `${nativeName(person)} की जगह सही नाम क्या है?` : `What is the right name, instead of ${displayName(person)}?`;
+  return { key: `name:${person.id}`, about: person.id, text, expects: { kind: "rename", person: person.id }, part: "tree", general: false };
+}
+
+/** True for a question that has not been put off before, and is worth asking again. */
+export const canWait = (question: { key: string | null; expects: Expects | null }, asked: Set<string>): boolean =>
+  !!question.key && question.expects?.kind !== "rename" && !question.key.startsWith(LATER) && !asked.has(LATER + question.key);
 
 /** The named person that a chain of parents and spouses leads to. */
 function personAt(tree: Tree, of: string, word: RelationWord): Person | undefined {
@@ -212,9 +230,42 @@ export function onlyCorrects(expects: Expects | null, changes: Change[], tree: T
   return expects.m !== expects.f || !personAt(tree, expects.of, expects.m);
 }
 
+/** The steps of a relation, without who is older and who is a man or a woman: "bada_bhai" goes where "behen" goes. */
+const routeOf = (word: RelationWord): string => RELATION_STEPS[word].map((s) => s.to).join();
+
+/**
+ * False when a question for names was met with something else, such as "my mother is Sushila" when asked for children.
+ * That was worth writing down, but the question still has no answer.
+ */
+export function hasAnswer(expects: Expects | null, changes: Change[]): boolean {
+  if (expects?.kind !== "names") return true;
+  const { of, m, f } = expects;
+  const wanted = new Set([routeOf(m), routeOf(f)]);
+  const parents = wanted.has("father") || wanted.has("mother");
+  return changes.some(
+    (c) =>
+      (c.op === "add_relation" && c.of === of && wanted.has(routeOf(c.word))) ||
+      (c.op === "add_link" && c.type === "spouse_of" && wanted.has("spouse") && (c.from === of || c.to === of)) ||
+      (c.op === "add_link" && c.type === "parent_of" && ((parents && c.to === of) || (wanted.has("child") && c.from === of))),
+  );
+}
+
+/** Whatever name answers "what is the right name?" belongs to that person, and to nobody new. */
+function asRename(id: string, changes: Change[], tree: Tree): Change[] {
+  const person = tree.people.find((p) => p.id === id);
+  if (!person || changes.some((c) => c.op === "rename_person" && c.person === id)) return changes;
+  const said = changes.filter((c) => c.op === "add_person");
+  // "Pushpa नहीं, Pushplata" says the old name too.
+  const fresh = said.filter((c) => !sharesName(person, { names: { native: c.name, latin: c.name_latin }, nicknames: [] }));
+  const [name, another] = fresh.length ? fresh : said;
+  if (!name || another) return [];
+  return [{ op: "rename_person", person: id, name: name.name, name_latin: name.name_latin, evidence: name.evidence }];
+}
+
 /** Fills in what the question already said, for an answer that is only a name, or only "older". */
 export function answerTo(expects: Expects | null, changes: Change[], transcript: string, tree: Tree): Change[] {
   if (!expects) return changes;
+  if (expects.kind === "rename") return asRename(expects.person, changes, tree);
   // Without a relation word no relation was said, whatever the model makes of it. The question gives it instead.
   if (expects.kind === "names" && !hasRelationWord(transcript)) {
     const { of, m, f } = expects;
@@ -264,4 +315,14 @@ export function answerTo(expects: Expects | null, changes: Change[], transcript:
     out.push(c);
   }
   return [...out, ...placed];
+}
+
+/**
+ * A family that chose Hindi may talk in English. The questions follow the last whole sentence,
+ * so that a name on its own, which belongs to neither language, does not turn them back.
+ */
+export function languageOf(chosen: Language, said: { transcript: string; language: string }[]): Language {
+  if (chosen !== "hi-IN" && chosen !== "en-IN") return chosen;
+  const sentence = said.findLast((c) => c.transcript.split(/\s+/).length >= 4 && (c.language === "hi-IN" || c.language === "en-IN"));
+  return (sentence?.language as Language | undefined) ?? chosen;
 }

@@ -12,7 +12,8 @@ const SHORT_PAUSE = ms(260);
 const MAX = ms(28_000);
 const LEAD_IN = ms(300);
 const KEEP_AFTER = ms(200);
-const MIN_SPEECH = ms(300);
+/** A plain हाँ, जी or बस is only 220 to 260 ms of sound. A knock is shorter. */
+const MIN_SPEECH = ms(160);
 const QUIETEST_SPEECH = 0.006;
 const LOUDEST_ROOM = 0.02;
 

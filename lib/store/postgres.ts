@@ -1,4 +1,5 @@
 import "server-only";
+import { LATER } from "@/lib/family/agenda";
 import type { ClipText } from "@/lib/family/moments";
 import type { Story, Tree } from "@/lib/family/types";
 import type { AskedQuestion, Clip, Facts, Family, Invite, Session, Store } from "./types";
@@ -206,6 +207,17 @@ export function postgresStore(query: Query, files: Files): Store {
           q.expects && JSON.stringify(q.expects),
         ]);
       }
+    },
+    async postpone(sessionId, id) {
+      await query("update questions set key = $3::text || key where session_id = $1 and id = $2 and key is not null", [sessionId, id, LATER]);
+    },
+    async reopen(sessionId, id) {
+      // One with a key is made again from the tree. The others exist only here.
+      await query(
+        `with gone as (delete from questions where session_id = $1 and id = $2 and key is not null)
+         update questions set asked_at = null where session_id = $1 and id = $2 and key is null`,
+        [sessionId, id],
+      );
     },
     askedKeys: async (familyId, sessionId) =>
       new Set(
