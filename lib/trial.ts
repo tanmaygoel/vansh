@@ -3,8 +3,8 @@ export const TRIAL = {
   on: true,
   /** Calls to Sarvam per trial. Each piece of speech between two pauses takes two, and each question takes one. */
   uses: 100,
-  aDay: 10,
-  total: 10,
+  aDay: 20,
+  total: 30,
 };
 
 export class TrialOver extends Error {
