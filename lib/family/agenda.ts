@@ -1,5 +1,5 @@
 import { correctedWord, hasRelationWord, supportsWord } from "./heard-words";
-import type { Change } from "./changes";
+import { asksToRemove, type Change } from "./changes";
 import { nameKeys, normalise, quotedIn } from "./names";
 import { displayName, nativeName, type Person, type Story, type Tree } from "./types";
 import { RELATION_STEPS, type RelationWord } from "./words";
@@ -157,6 +157,12 @@ const NONE = phrases("नहीं|नही|जी नहीं|कोई न�
 
 const NO = new Set(phrases("नहीं|नही|no|not|nahi|nahin|गलत|galat|wrong"));
 
+/** True for an answer that is probably only names: short, with no relation in it and nothing denied. */
+export function isBareAnswer(transcript: string): boolean {
+  const said = normalise(transcript).split(" ");
+  return said.length <= 6 && !hasRelationWord(transcript) && !said.some((w) => NO.has(w));
+}
+
 /** True for "I don't know" and for "no, nobody", which both mean: ask something else. */
 export function passes(transcript: string): boolean {
   const said = normalise(transcript);
@@ -175,12 +181,16 @@ export const saysNobody = (transcript: string): boolean => {
 const OLDER = new Set(phrases("बड़े|बड़ा|बड़ी|bade|bada|badi|older|elder"));
 const YOUNGER = new Set(phrases("छोटे|छोटा|छोटी|chhote|chhota|chote|chota|younger"));
 
-/** Reads "विनोद मामा नहीं, चाचा हैं" by rule, because the model often leaves it out. */
+/** Reads "विनोद मामा नहीं, चाचा हैं" and "किरण को हटा दो" by rule, because the model often leaves it out. */
 export function withCorrection(changes: Change[], transcript: string, tree: Tree, tellerId: string): Change[] {
   const word = correctedWord(transcript);
   const people = tree.people.filter((p) => p.id !== tellerId && [...nameKeys(p)].some((n) => quotedIn(n, transcript)));
   const [person] = people;
-  if (!word || !person || people.length > 1) return changes;
+  if (!person || people.length > 1) return changes;
+  if (asksToRemove(transcript) && normalise(transcript).split(" ").length <= 10) {
+    return [{ op: "remove_person", person: person.id, evidence: transcript.slice(0, 600) }];
+  }
+  if (!word) return changes;
   const others = changes.filter((c) => !(["move_person", "add_relation", "remove_person"].includes(c.op) && "person" in c && c.person === person.id));
   return [...others, { op: "move_person", person: person.id, word, of: tellerId, evidence: transcript.slice(0, 600) }];
 }

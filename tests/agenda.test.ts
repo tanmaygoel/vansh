@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerTo, nextStep, onlyCorrects, passes, saysNobody, withCorrection, type Step } from "@/lib/family/agenda";
+import { answerTo, isBareAnswer, nextStep, onlyCorrects, passes, saysNobody, withCorrection, type Step } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
 import { add, apply, check, named, parentsOf, relate, teller } from "./helpers";
 
@@ -125,6 +125,12 @@ describe("corrections", () => {
     for (const said of ["Ramesh chacha hain", "Ramesh chacha nahi aaye", "Ramesh unke chacha nahi, mama hain"]) expect(read(said)).toEqual([]);
   });
 
+  it("hears that someone should go", () => {
+    const tree = base();
+    expect(withCorrection([], "Ramesh को हटा दो", tree, "me")).toEqual([expect.objectContaining({ op: "remove_person" })]);
+    expect(withCorrection([], "Ramesh ने चाय दी", tree, "me")).toEqual([]);
+  });
+
   it("removes someone, or keeps their place when others hang on them", () => {
     const tree = base();
     const ramesh = named(tree, "Ramesh").id;
@@ -154,6 +160,10 @@ describe("what the model may change by itself", () => {
 describe("not knowing", () => {
   it.each(["पता नहीं", "मुझे याद नहीं है", "I don't know", "नहीं", "अगला सवाल", "कोई नहीं"])("passes on %s", (t) => expect(passes(t)).toBe(true));
   it.each(["नहीं, कैलाश नहीं, कैलाशचंद्र", "उनका नाम कैलाश है", "हाँ"])("does not pass on %s", (t) => expect(passes(t)).toBe(false));
+  it("knows an answer that is only names", () => {
+    for (const t of ["सुनीता", "राहुल और प्रिया", "उनका नाम कैलाश है"]) expect(isBareAnswer(t)).toBe(true);
+    for (const t of ["मेरे मामा विनोद", "नहीं, कैलाशचंद्र"]) expect(isBareAnswer(t)).toBe(false);
+  });
   it("hears that there is nobody", () => {
     expect(saysNobody("मेरा कोई भाई नहीं है")).toBe(true);
     expect(saysNobody("अरे चाय लाओ")).toBe(false);

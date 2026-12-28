@@ -92,6 +92,8 @@ const NEEDED: Partial<Record<Change["op"], RegExp>> = {
   remove_person: said("हटा|हटाओ|हटाइए|हटा दो|निकाल|निकालो|निकालिए|मिटा|मिटाओ|मिटाइए|hata|hatao|hataiye|nikalo|remove|delete|take \\S+(?: \\S+)? off|no such person|nobody called|ऐसा कोई नहीं|ऐसे कोई नहीं|नाम का कोई नहीं"),
 };
 
+export const asksToRemove = (transcript: string) => NEEDED.remove_person!.test(transcript);
+
 /** Finds the JSON object in a reply that may have a code fence or stray words around it. */
 export function parseReply(reply: string): unknown {
   const start = reply.indexOf("{");
