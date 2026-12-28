@@ -63,9 +63,10 @@ describe("two people with one name", () => {
 describe("hearing a new name", () => {
   const people = [person("a", "Sushila", { names: { latin: "Sushila", native: "सुशीला" } })];
   it("does not push the recogniser towards names it already knows when a new one is expected", () => {
-    expect(listenFor(people, { kind: "names" })).toEqual([]);
-    expect(listenFor(people, { kind: "age" })).toEqual(["सुशीला", "Sushila"]);
-    expect(listenFor(people, null)).toEqual(["सुशीला", "Sushila"]);
+    expect(listenFor(people, { key: "me:siblings", expects: { kind: "names" } })).toEqual([]);
+    // "किरण आपके क्या लगते हैं?" has no key, and is often answered with more names.
+    expect(listenFor(people, { key: null, expects: null })).toEqual([]);
+    for (const q of [undefined, { key: "age:x", expects: { kind: "age" } }, { key: "story:x", expects: null }]) expect(listenFor(people, q)).toEqual(["सुशीला", "Sushila"]);
   });
 });
 

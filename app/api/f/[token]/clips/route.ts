@@ -29,7 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     if (already) return Response.json({ transcript: already.transcript });
 
     const [{ people }, questions] = await Promise.all([db.tree(family.id), db.questions(session.id)]);
-    const names = listenFor(people, lastAsked(questions)?.expects);
+    const names = listenFor(people, lastAsked(questions));
     const heard = await spend(family.id, () => transcribe(audio, session.language, names));
     // Background noise with no words is not worth keeping.
     if (!heard.text) return Response.json({ transcript: "" });

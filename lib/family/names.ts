@@ -43,11 +43,11 @@ export function looksLike(a: Pick<Person, "names" | "nicknames">, b: Pick<Person
 }
 
 /**
- * Names the speech recogniser is told to listen for. None while a question waits for new names:
- * with सुशीला on the tree, a sister called सुनीता was written down as a second सुशीला.
+ * Names the speech recogniser is told to listen for. None while a question waits for names, or for how someone is related:
+ * with सुशीला on the tree, a sister called सुनीता and a bhabhi called सरिता were both written down as सुशीला.
  */
-export const listenFor = (people: Pick<Person, "names" | "nicknames">[], expects: { kind: string } | null | undefined): string[] =>
-  expects?.kind === "names" ? [] : people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
+export const listenFor = (people: Pick<Person, "names" | "nicknames">[], question: { key: string | null; expects: { kind: string } | null } | undefined): string[] =>
+  question && (!question.key || question.expects?.kind === "names") ? [] : people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
 
 /** True when the quoted words really occur in the text, on word boundaries. */
 export function quotedIn(quote: string, text: string): boolean {
