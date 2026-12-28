@@ -5,7 +5,7 @@ import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import { inBothScripts } from "@/lib/family/scripts";
 import { understand } from "@/lib/family/understand";
-import { saysSecond, saysYes } from "@/lib/family/yes";
+import { saysMySecond, saysNo, saysYes } from "@/lib/family/yes";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { probabilities } from "@/lib/sarvam/prism";
 import { showTree } from "@/lib/show-tree";
@@ -35,17 +35,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     // An answer can arrive after the next question was fetched, and still belongs to the one before.
     const { question } = ((await req.json().catch(() => null)) ?? {}) as { question?: unknown };
     const last = questionFor(questions, question);
-    const open = lastAsked(questions);
     /** Saving takes away what a yes means. It is given back when the open question still has no answer. */
     const keepYes = async (isUnanswered: boolean) => {
-      if (open?.on_yes && (isUnanswered || open.id !== last?.id)) await db.keepYes(session.id, open.id, open.on_yes);
+      if (!questions.some((q) => q.on_yes)) return;
+      // Read again, because the next question may have been asked meanwhile.
+      const open = lastAsked(await db.questions(session.id));
+      const change = questions.find((q) => q.id === open?.id)?.on_yes;
+      if (open && change && (isUnanswered || open.id !== last?.id)) await db.keepYes(session.id, open.id, change);
     };
     if (passes(clip.transcript)) {
       await db.commit(clip, applyChanges(tree, [], [], { clipId: clip.id, language: clip.language, words: clip.words, newId: randomUUID }));
       await keepYes(false);
       return Response.json({ tree, heard: "passed", added: [] });
     }
-    const isSecond = last?.on_yes?.op === "add_link" && last.on_yes.again && saysSecond(clip.transcript);
+    const { on_yes } = last ?? {};
+    const isSecond = on_yes?.op === "add_link" && on_yes.again && [on_yes.from, on_yes.to].includes(session.teller_person) && saysMySecond(clip.transcript);
     const yes = last?.on_yes && (isSecond || saysYes(clip.transcript)) ? [last.on_yes] : [];
     const checked = await spend(family.id, () =>
       understand({
@@ -92,7 +96,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     if (learned && !isCorrection && last?.key && !hasAnswer(last.expects, checked.changes, tree, plan) && canWait(last, await db.askedKeys(family.id, session.id))) {
       await db.postpone(session.id, last.id);
     }
-    const heard = isCorrection ? "corrected" : learned ? "learned" : (last?.on_yes || last?.expects) && saysNobody(clip.transcript) ? "passed" : "nothing";
+    const heard = isCorrection ? "corrected" : learned ? "learned" : (on_yes && saysNo(clip.transcript)) || ((on_yes || last?.expects) && saysNobody(clip.transcript)) ? "passed" : "nothing";
     await keepYes(heard === "nothing");
     const old = new Set(tree.people.filter((p) => !p.is_placeholder).map((p) => p.id));
     return Response.json({

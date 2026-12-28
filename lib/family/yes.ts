@@ -12,9 +12,18 @@ export function saysYes(transcript: string): boolean {
 }
 
 const SECOND = set("दूसरी दूसरे दूसरा doosri dusri doosre dusre second");
+const MARRIAGE = set("पत्नी बीवी पति शादी patni biwi biwee pati shaadi shadi wife husband marriage");
+const MINE = set("मेरी मेरे मेरा meri mere mera my");
 
-/** "Sunita is my second wife", said to "is Sunita his second wife?", is a yes without the word. */
-export function saysSecond(transcript: string): boolean {
+/** "Sunita is my second wife", said by her husband to "is Sunita his second wife?", is a yes without the word. */
+export function saysMySecond(transcript: string): boolean {
   const words = normalise(transcript).split(" ");
-  return words.length <= 10 && words.some((w) => SECOND.has(w)) && !words.some((w) => NO.has(w));
+  const isSecond = words.some((w, i) => SECOND.has(w) && MARRIAGE.has(words[i + 1] ?? ""));
+  return words.length <= 10 && isSecond && words.some((w) => MINE.has(w)) && !words.some((w) => NO.has(w));
+}
+
+/** True for a short answer that opens with a no: "नहीं, दोनों अलग हैं". */
+export function saysNo(transcript: string): boolean {
+  const words = normalise(transcript).split(" ");
+  return words.length <= 10 && words.slice(0, 2).some((w) => NO.has(w));
 }

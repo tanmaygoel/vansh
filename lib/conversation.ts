@@ -3,7 +3,7 @@ import { downsampler, toWav } from "@/lib/audio/wav";
 import type { Expects } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
-import { Patience } from "@/lib/patience";
+import { LONG_NOISE, Patience } from "@/lib/patience";
 import { Finished, post } from "@/lib/post";
 
 /** How long the speaker must be silent before the next question. A story is given longer, so that it is not cut short. */
@@ -210,7 +210,8 @@ export class Conversation {
   private lastSound = 0;
   /** The last sound that had words in it. */
   private lastWords = 0;
-  /** The question that is open, and the one that was open when the speaker began. */
+  /** The question fetched last, the one spoken last, and the one that had been spoken when the speaker began. */
+  private newest: string | null = null;
   private question: string | null = null;
   private answering: string | null = null;
   /** The turn being asked for, while it is on its way. */
@@ -218,6 +219,15 @@ export class Conversation {
   private turn: Turn = {};
   /** When to change to tap to speak at the latest. Null when that is not planned. */
   private tapBy: number | null = null;
+  /** After a long noise there is no answer to wait for. */
+  private isNoise = false;
+  /** The change was made, and the speaker still has to be told. */
+  private tell = false;
+  /** To ask something else, once nobody is speaking. */
+  private leaving = false;
+  /** One tap can fail only once, however many sounds came in. */
+  private counted = false;
+  private wasOpen = false;
   private openedAt = 0;
   private reopening = false;
   /** True once something that answers the question was understood. Noise in the room does not count. */
@@ -260,18 +270,20 @@ export class Conversation {
         if (heard.result === "learned" || heard.result === "passed") {
           this.answered = true;
           this.tapBy = null;
+          this.leaving = false;
           // It belongs to the question before. The new one was not spoken, so it is asked afresh, unless this answered it too.
           if (isLate) this.missing = { late: true, rename: this.turn.rename };
+          else if (this.missing.late) this.missing = {};
         }
         this.since = Date.now();
         this.remind = heard.result === "corrected" || (isLate && heard.result === "nothing");
         on.heard(heard);
-        if (heard.result === "nothing" && !this.muted && !this.settling && !isLate) this.change(this.patience.missed(this.byTap));
+        if (heard.result === "nothing" && !this.muted && !this.settling && !isLate) this.miss(() => this.patience.missed(this.byTap));
       },
       noise: (seconds, question) => {
         this.lastSound = this.lastWords;
         if (this.isLate(question)) this.remind = true;
-        else if (!this.muted && !this.settling) this.change(this.patience.noise(seconds, this.byTap));
+        else if (!this.muted && !this.settling) this.miss(() => this.patience.noise(seconds, this.byTap), seconds >= LONG_NOISE);
       },
       line: (line) => {
         this.lastWords = this.lastSound;
@@ -308,7 +320,10 @@ export class Conversation {
     if (this.stopped) return;
     this.timer = setInterval(() => {
       this.closeTap();
-      if (this.tapBy && !this.asking && (Date.now() > this.tapBy || (!this.cutter.speaking && this.sender.isIdle))) this.startTap();
+      const isStill = !this.cutter.speaking && !this.open && !this.asking && this.sender.isIdle;
+      if (this.tapBy && !this.asking && (Date.now() > this.tapBy || isStill)) this.startTap();
+      else if (this.tell && isStill) this.tellTap();
+      else if (this.leaving && isStill) this.turnTo({ unanswered: true });
       const quiet = !this.cutter.speaking && (this.hurry || Date.now() - this.lastSound > this.pause);
       if (this.sender.isIdle) {
         this.hurry &&= this.answered;
@@ -363,20 +378,37 @@ export class Conversation {
 
   /** True for an answer to a question that is no longer the open one. */
   private isLate(question: string | null | undefined): boolean {
-    return !!this.turning || question !== this.question;
+    return !!this.turning || question !== this.newest;
   }
 
   /** What was said did not fit, or had no words in it. When that goes on, listening all the time is not working. */
-  private change(next: "tap" | "move on" | null): void {
-    if (next === "move on") this.turnTo({ unanswered: true });
-    // Not at once: the right answer may be on its way.
-    if (next === "tap") this.tapBy = Date.now() + TAP_WAIT;
+  private miss(count: () => "tap" | "move on" | null, isNoise = false): void {
+    if (this.byTap && this.counted) return;
+    this.counted = true;
+    const next = count();
+    // Neither is done at once: the right answer may be on its way.
+    if (next === "move on") this.leaving = true;
+    if (next !== "tap") return;
+    this.tapBy = Date.now() + TAP_WAIT;
+    this.isNoise = isNoise;
   }
 
   private startTap(): void {
-    this.tapToTalk(true);
+    if (this.cutter.speaking && !this.isNoise) {
+      // They are in the middle of an answer. It goes on as if they had tapped.
+      this.tapBy = null;
+      this.byTap = this.open = true;
+      this.openedAt = Date.now();
+      this.counted = false;
+    } else this.tapToTalk(true);
+    this.tell = true;
     this.on.byTap(true);
-    this.settling = true;
+    this.settling = !this.open;
+    this.show();
+  }
+
+  private tellTap(): void {
+    this.tell = false;
     void this.say(async () => {
       const { audio } = await post<{ audio: string | null }>(`${this.api}/question`, { session: this.sender.session, say: "tap" });
       return audio && this.byTap ? this.decode(audio) : null;
@@ -464,6 +496,7 @@ export class Conversation {
   tapToTalk(on: boolean): void {
     this.cutter.flush();
     this.tapBy = null;
+    this.tell = this.leaving = false;
     this.byTap = on;
     this.open = false;
     this.since = Date.now();
@@ -475,6 +508,7 @@ export class Conversation {
     this.sound?.stop();
     this.cutter.reset();
     this.answering = this.question;
+    this.counted = false;
     this.openedAt = Date.now();
     this.open = true;
     this.show();
@@ -485,12 +519,14 @@ export class Conversation {
     if (this.muted && !on) {
       // Vansh takes over the asking again, with the question that was left open.
       this.answered = true;
-      this.missing = { late: true };
+      this.missing = this.wasOpen ? { late: true } : {};
     }
+    if (on) this.wasOpen = this.isOpen && !this.answered;
     this.muted = on;
     this.tapBy = null;
+    this.tell = this.leaving = false;
     // What a relative asks is not known here, so nothing said is an answer to an earlier question.
-    this.question = null;
+    this.question = this.newest = null;
     this.isOpen = false;
     this.sender.seal();
     if (on) this.sound?.stop();
@@ -521,6 +557,7 @@ export class Conversation {
     this.answered = this.hurry = this.remind = false;
     this.missing = {};
     this.tapBy = null;
+    this.leaving = false;
     this.turn = this.turning = turn;
     this.show();
     try {
@@ -531,12 +568,15 @@ export class Conversation {
       if (this.stopped || this.muted) return;
       this.pause = q.story ? STORY_TIME : THINKING_TIME;
       this.isOpen = !!q.text;
-      this.question = q.id ?? null;
+      this.newest = q.id ?? null;
       this.turning = null;
       this.spoken = null;
       this.patience.asked();
       this.on.question({ text: q.text ?? "", about: q.about ?? null, expects: q.expects ?? null });
-      if (!q.text || !q.audio) return;
+      if (!q.text || !q.audio) {
+        this.question = this.newest;
+        return;
+      }
       this.spoken = await this.decode(q.audio);
       // If they have gone on talking, show the question but do not talk over them. It is spoken once that is understood.
       if (this.cutter.speaking || this.answered || !this.sender.isIdle) this.remind = true;
@@ -562,6 +602,8 @@ export class Conversation {
 
   private async play(sound: AudioBuffer): Promise<void> {
     if (this.stopped || this.muted) return;
+    // Only now can anyone answer it.
+    if (sound === this.spoken) this.question = this.newest;
     this.sender.seal();
     const source = this.context.createBufferSource();
     source.buffer = sound;

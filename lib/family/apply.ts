@@ -276,6 +276,15 @@ class Draft {
     if (current.some((p) => p.id === b)) return;
     const [pa, pb] = [this.get(a), this.get(b)];
     const known = this.spouses(b).filter((p) => !p.is_placeholder);
+    const other = current.find((p) => !p.is_placeholder && !sharesName(p, pb));
+    if (!again && pa.is_placeholder && !pb.is_placeholder && other) {
+      // A second chachi may be the wife of another chacha.
+      throw new AnotherMarriage({
+        text: `क्या ${nativeName(other)} जी और ${nativeName(pb)} जी ${pa.gender === "f" ? "की पत्नी" : "के पति"} एक ही हैं?`,
+        about: b,
+        on_yes: { op: "add_link", type: "spouse_of", from: a, to: b, again: true, ...YES },
+      });
+    }
     if (pa.is_placeholder && known[0]) {
       // "Pushpa is my chachi" when her husband is Vinod: then he is the chacha, unless he already has another place.
       if (known.length > 1 || this.parents(known[0].id).length || this.isAncestor(a, known[0].id)) {

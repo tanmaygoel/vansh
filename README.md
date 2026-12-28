@@ -23,6 +23,7 @@ Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More 
 - Open to everyone, with no account or passcode. Daily limits for each family, each network and the whole site keep one visitor from using up the Sarvam credits (`lib/limits.ts`)
 - While someone talks, the branch being talked about grows above the question: a dotted place for the answer, then the new person joined to people they know. One tap on "correct the name" asks for that name again (`components/branch.tsx`, `lib/family/branch.ts`)
 - Questions in a fixed order, the whole tree first and then each person, spoken aloud. One that meets silence is said once more, then left for later. In a loud room the page changes to tap to speak by itself (`lib/family/agenda.ts`, `lib/patience.ts`)
+- An answer said in two parts, "my mother's name is ... Sushila", is joined into one recording before it is read. Each answer belongs to the question that had been spoken when it began (`lib/conversation.ts`)
 - On a phone the whole family is a list, one generation under another, that never has to be scrolled sideways (`components/register.tsx`)
 - Anything unclear is asked back to the speaker and not saved
 - A link for each relative that opens like a phone call: answer, hear one question, and talk. No account (`app/call/`)

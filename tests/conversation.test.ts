@@ -96,6 +96,32 @@ describe("a whole conversation", () => {
     expect(seen.spoken).toBe(2);
   });
 
+  it("puts a third name where the first two went", async () => {
+    const { room, questions, read, seen } = await rig({ said: ["रमेश", "और सुरेश", "और सुनीता"] });
+    await room(1, true);
+    while (questions.length < 2) await room(0.1);
+    await room(1.5, true);
+    await room(1.3);
+    // The second question has arrived by now, but was not spoken.
+    await room(1, true);
+    await room(10);
+    expect(new Set(read)).toEqual(new Set(["q1"]));
+    expect(seen.spoken).toBe(2);
+  });
+
+  it("does not leave a question while it is being answered after a tap", async () => {
+    const { talk, room, clips, questions } = await rig({ said: ["", "", "मेरे पिताजी कैलाश"], byTap: true });
+    talk.talk();
+    await room(0.5, true);
+    await room(1.5);
+    await room(0.5, true);
+    await room(1.5);
+    await room(4, true);
+    await room(8);
+    expect(Math.max(...clips.map((c) => c.seconds))).toBeGreaterThan(3.5);
+    expect(questions.some((q) => q.unanswered)).toBe(false);
+  });
+
   it("goes on when nobody taps a second time", async () => {
     const { talk, room, questions } = await rig({ said: ["कैलाश"], byTap: true });
     talk.talk();
@@ -150,6 +176,18 @@ describe("a whole conversation", () => {
     expect(clips).toHaveLength(3);
     expect(clips[2]!.seconds).toBeGreaterThan(2.5);
     expect(seen.byTap).not.toHaveBeenCalled();
+  });
+
+  it("hears a long answer to its end during the change to tap to speak", async () => {
+    const { room, clips, seen } = await rig({ said: ["बारिश", "क्रिकेट", "मेरे पिताजी कैलाश"], results: ["nothing", "nothing", "learned"] });
+    await room(1, true);
+    await room(4);
+    await room(1, true);
+    await room(2.2);
+    await room(12, true);
+    await room(8);
+    expect(seen.byTap).toHaveBeenCalledWith(true);
+    expect(clips.slice(2).reduce((sum, c) => sum + c.seconds, 0)).toBeGreaterThan(11.5);
   });
 
   it("says the question again after a locked screen, and leaves no microphone on", async () => {

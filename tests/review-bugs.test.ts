@@ -4,7 +4,7 @@ import type { Change } from "@/lib/family/changes";
 import { answerTo, askName, hasAnswer, type Expects } from "@/lib/family/agenda";
 import { applyChanges } from "@/lib/family/apply";
 import type { Tree } from "@/lib/family/types";
-import { saysSecond } from "@/lib/family/yes";
+import { saysMySecond, saysNo } from "@/lib/family/yes";
 import { add, apply, named, parentsOf, person, relate, say, teller } from "./helpers";
 
 const model = vi.hoisted(() => ({ changes: [] as unknown[] }));
@@ -35,9 +35,12 @@ describe("a yes with the name in it", () => {
     expect(again.questions).toEqual([]);
   });
   it("hears one without the word yes", () => {
-    expect(saysSecond("सुनीता मेरी दूसरी पत्नी है")).toBe(true);
-    expect(saysSecond("नहीं, दूसरी पत्नी नहीं")).toBe(false);
-    expect(saysSecond("सुनीता")).toBe(false);
+    expect(saysMySecond("सुनीता मेरी दूसरी पत्नी है")).toBe(true);
+    for (const said of ["नहीं, मेरी दूसरी पत्नी नहीं", "सुनीता मेरी दूसरी बेटी है", "वो दूसरी सुनीता है", "सुनीता तो मेरे दूसरे भाई की पत्नी है", "सुनीता रमेश की दूसरी पत्नी है"]) expect(saysMySecond(said)).toBe(false);
+  });
+  it.each(["नहीं, दोनों अलग हैं", "नहीं वो मेरी पत्नी नहीं है", "जी नहीं, ऐसा नहीं है"])("hears a no in %s", (said) => {
+    expect(saysNo(said)).toBe(true);
+    expect(saysNo("हाँ जी")).toBe(false);
   });
 });
 
@@ -62,6 +65,16 @@ describe("a marriage with someone unnamed", () => {
     expect(wives(after)).toBe(1);
     expect(parentsOf(after, "v")).toEqual(parentsOf(after, named(after, "Kailash").id));
   });
+  it("asks before two chachis become the wives of one chacha", () => {
+    let tree = say(say(teller(), "pita", "Kailash").tree, "chachi", "Kamla").tree;
+    tree = { ...tree, people: [...tree.people, person("v", "Vinod", { gender: "m" })] };
+    tree = say(tree, "patni", "Pushpa", "v").tree;
+    const plan = apply(tree, [relate(named(tree, "Pushpa").id, "chachi")]);
+    expect(plan.save.links).toEqual([]);
+    expect(plan.questions[0]!.text).toBe("क्या Kamla जी और Pushpa जी के पति एक ही हैं?");
+    const after = apply(tree, [plan.questions[0]!.on_yes!]).tree;
+    expect(after.links.filter((l) => l.type === "spouse_of" && [l.from_person, l.to_person].includes("v"))).toHaveLength(2);
+  });
   it("does not turn a mama into a chacha for it", () => {
     let tree = say(say(teller(), "pita", "Kailash").tree, "mama", "Vinod").tree;
     tree = say(tree, "patni", "Pushpa", named(tree, "Vinod").id).tree;
@@ -80,6 +93,12 @@ describe("correcting a name", () => {
     const after = apply(tree, answer(tree, [add("p1", "Ramesh"), relate("p1", "bhai")], "मेरे भाई का नाम रमेश है")).tree;
     expect(named(after, "Sushila").id).toBe(named(tree, "Sushila").id);
     expect(named(after, "Ramesh").id).not.toBe(named(tree, "Sushila").id);
+  });
+  it("puts her name right and still adds a brother named with it", () => {
+    const tree = family();
+    const after = apply(tree, answer(tree, [add("p1", "Sunita"), relate("p1", "maa"), add("p2", "Ramesh"), relate("p2", "bhai")], "माँ का नाम सुनीता और भाई का नाम रमेश")).tree;
+    expect(named(after, "Sunita").id).toBe(named(tree, "Sushila").id);
+    expect(parentsOf(after, named(after, "Ramesh").id)).toContain(named(after, "Sunita").id);
   });
   it("takes a whole sentence about her, and a relation only the model made up", () => {
     const tree = family();
@@ -145,7 +164,9 @@ describe("what the server makes of an answer", () => {
     await db.keepYes(session.id, id, relate(anil, "beta", me.id));
     expect((await hear("आज मौसम अच्छा है")).heard).toBe("nothing");
     expect((await hear("हाँ")).tree.links).toHaveLength(1);
-    await db.keepYes(session.id, id, relate(anil, "beta", me.id));
-    expect((await hear("नहीं")).heard).toBe("passed");
+    for (const no of ["नहीं", "नहीं, दोनों अलग हैं"]) {
+      await db.keepYes(session.id, id, relate(anil, "beta", me.id));
+      expect((await hear(no)).heard).toBe("passed");
+    }
   });
 });

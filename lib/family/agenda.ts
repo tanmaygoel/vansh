@@ -301,7 +301,10 @@ function asRename(id: string, changes: Change[], transcript: string, tree: Tree)
   const fresh = said.filter((c) => !sharesName(person, { names: { native: c.name, latin: c.name_latin }, nicknames: [] }));
   const [name, another] = fresh.length ? fresh : said;
   if (!name || another) return [];
-  return [{ op: "rename_person", person: id, name: name.name, name_latin: name.name_latin, evidence: name.evidence }];
+  // "Mother is Sunita and my brother is Ramesh" names him too.
+  const mine = new Set(said.map((c) => c.temp_id));
+  const others = changes.filter((c) => (c.op === "add_person" && !mine.has(c.temp_id)) || (c.op === "add_relation" && !mine.has(c.person) && !mine.has(c.of) && all.some((p) => p.temp_id === c.person)));
+  return [{ op: "rename_person", person: id, name: name.name, name_latin: name.name_latin, evidence: name.evidence }, ...others];
 }
 
 /** Fills in what the question already said, for an answer that is only a name, or only "older". */

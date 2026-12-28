@@ -6,7 +6,7 @@ const STORY_EXTRA = 8_000;
 const MISSES = 2;
 /** Sounds in a row with no words in them. One may be a cough. A long one is the room itself. */
 const NOISES = 3;
-const LONG_NOISE = 8;
+export const LONG_NOISE = 8;
 
 /**
  * Decides what to do when a question is not getting an answer, so that nobody is left looking at a silent phone.
