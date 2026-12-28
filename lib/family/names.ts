@@ -42,6 +42,13 @@ export function looksLike(a: Pick<Person, "names" | "nicknames">, b: Pick<Person
   return latinOf(a).some((x) => latinOf(b).some((y) => (x.length > 2 && y.length > 2 && x.slice(0, 3) === y.slice(0, 3)) || oneApart(x, y)));
 }
 
+/**
+ * Names the speech recogniser is told to listen for. None while a question waits for new names:
+ * with सुशीला on the tree, a sister called सुनीता was written down as a second सुशीला.
+ */
+export const listenFor = (people: Pick<Person, "names" | "nicknames">[], expects: { kind: string } | null | undefined): string[] =>
+  expects?.kind === "names" ? [] : people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
+
 /** True when the quoted words really occur in the text, on word boundaries. */
 export function quotedIn(quote: string, text: string): boolean {
   const q = normalise(quote);

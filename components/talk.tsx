@@ -29,7 +29,7 @@ export function Talk({ token, first, language, tree, onTree }: Props) {
   if (typing) {
     return (
       <section className="talk" aria-label="Conversation">
-        <TypeAnswer token={token} person={teller} chosen language={language} tree={tree} onTree={onTree} onDone={() => setTyping(false)} />
+        <TypeAnswer token={token} person={teller} chosen language={language} tree={tree} inHindi={language === "hi-IN"} onTree={onTree} onDone={() => setTyping(false)} />
       </section>
     );
   }

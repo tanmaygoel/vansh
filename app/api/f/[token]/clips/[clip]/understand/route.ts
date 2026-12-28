@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { openFamily, spend } from "@/lib/access";
-import { answerTo, onlyCorrects, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
+import { answerTo, lastAsked, onlyCorrects, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
 import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import { inBothScripts } from "@/lib/family/scripts";
@@ -32,8 +32,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
     ]);
     if (clip.understood) return Response.json({ tree });
 
-    // Questions are asked in a different order from the one they were thought of in.
-    const last = questions.filter((q) => q.asked_at).toSorted((a, b) => Date.parse(a.asked_at!) - Date.parse(b.asked_at!)).at(-1);
+    const last = lastAsked(questions);
     if (!last?.on_yes && passes(clip.transcript)) {
       await db.commit(clip, applyChanges(tree, [], [], { clipId: clip.id, language: clip.language, words: clip.words, newId: randomUUID }));
       return Response.json({ tree, heard: "passed", added: [] });

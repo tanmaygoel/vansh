@@ -23,8 +23,8 @@ const HEARD: [forms: string, supports: RelationWord[]][] = [
   ["मामी मामीजी mami mamiji", ["mami"]],
   ["मौसी मौसीजी mausi mausiji", ["mausi"]],
   ["मौसा मौसाजी mausa mausaji", ["mausa"]],
-  ["भाई भाइयों भैया bhai bhaiya brother", ["bhai", "bada_bhai", "chhota_bhai", "tau", "chacha", "mama", "jeth", "devar", "saala"]],
-  ["बहन बहनें बहनों दीदी behen bahan didi sister", ["behen", "badi_behen", "chhoti_behen", "bua", "mausi", "nanad", "saali"]],
+  ["भाई भाइयों भैया bhai bhaiya brother brothers", ["bhai", "bada_bhai", "chhota_bhai", "tau", "chacha", "mama", "jeth", "devar", "saala"]],
+  ["बहन बहनें बहनों दीदी behen bahan didi sister sisters", ["behen", "badi_behen", "chhoti_behen", "bua", "mausi", "nanad", "saali"]],
   ["भाभी bhabhi", ["bhabhi"]],
   ["जीजा जीजाजी jija jijaji", ["jija"]],
   ["पति pati husband", ["pati", "phupha", "mausa", "jija", "behnoi", "damaad", "nandoi", "saadhu", "pita", "dada", "nana"]],
@@ -32,8 +32,8 @@ const HEARD: [forms: string, supports: RelationWord[]][] = [
     "पत्नी बीवी घरवाली patni biwi wife",
     ["patni", "tai", "chachi", "mami", "bhabhi", "bahu", "jethani", "devrani", "salhaj", "maa", "dadi", "nani"],
   ],
-  ["बेटा बेटे बेटों beta bete son", ["beta", "pota", "naati", "bhatija", "bhanja"]],
-  ["बेटी बेटियाँ बेटियां beti daughter", ["beti", "poti", "naatin", "bhatiji", "bhanji"]],
+  ["बेटा बेटे बेटों beta bete son sons", ["beta", "pota", "naati", "bhatija", "bhanja"]],
+  ["बेटी बेटियाँ बेटियां beti daughter daughters", ["beti", "poti", "naatin", "bhatiji", "bhanji"]],
   ["बहू bahu", ["bahu"]],
   ["दामाद damaad damad", ["damaad"]],
   ["ससुर ससुरजी sasur", ["sasur"]],
@@ -50,6 +50,19 @@ const HEARD: [forms: string, supports: RelationWord[]][] = [
   ["साढू साढ़ू saadhu sadhu", ["saadhu"]],
   ["समधी samdhi", ["samdhi"]],
   ["समधन samdhan", ["samdhan"]],
+  ["पोता पोते पोतों pota pote grandson", ["pota", "naati", "parpota"]],
+  ["पोती पोतियाँ पोतियां poti granddaughter", ["poti", "naatin", "parpoti"]],
+  ["नाती नातियों naati nati", ["naati"]],
+  ["नातिन नातिनें naatin natin", ["naatin"]],
+  ["भतीजा भतीजे bhatija bhatije", ["bhatija"]],
+  ["भतीजी भतीजियाँ bhatiji", ["bhatiji"]],
+  ["भांजा भाँजा भानजा भांजे भाँजे भानजे bhanja bhanje", ["bhanja"]],
+  ["भांजी भाँजी भानजी bhanji", ["bhanji"]],
+  ["बहनोई behnoi bahnoi", ["behnoi"]],
+  ["परदादा pardada", ["pardada"]],
+  ["परदादी pardadi", ["pardadi"]],
+  ["परनाना parnana", ["parnana"]],
+  ["परनानी parnani", ["parnani"]],
   ["परपोता परपोते parpota parpote", ["parpota"]],
   ["परपोती parpoti", ["parpoti"]],
 ];
@@ -161,8 +174,25 @@ export function correctedWord(transcript: string): RelationWord | null {
   return RELATION_WORDS.find((r) => r === word) ?? null;
 }
 
+/** Relations whose side or age the word leaves open. One of these still means that the answer is not a bare name. */
+const VAGUE = new Set(
+  "grandfather grandmother grandpa grandma grandparents grandson granddaughter grandchildren uncle uncles aunt aunts aunty auntie अंकल आंटी nephew nephews niece nieces law".split(" ").map(normalise),
+);
+
 /** True when any word for a relation was said. */
-export const hasRelationWord = (transcript: string) => normalise(transcript).split(" ").some((w) => SUPPORTS.has(w));
+export const hasRelationWord = (transcript: string) => normalise(transcript).split(" ").some((w) => SUPPORTS.has(w) || VAGUE.has(w));
+
+/** Small words that the model has taken for people: "उनके दो बेटे हैं" once gave a दो and a हैं. */
+const SMALL = new Set(
+  "है हैं हूँ था थे थी थीं और का की के को से में नाम जी एक दो तीन चार पाँच पांच छह सात आठ नौ दस मैं हम वो वे यह ये उनका उनकी उनके hai hain tha the thi aur ka ki ke naam ji ek do teen is are was were and name names one two three four five i we he she they his her their me"
+    .split(" ")
+    .map(normalise),
+);
+/** True for "छोटी बहन", "हैं" and "two": every word in it is a relation, a number or grammar. */
+export const isNotAName = (name: string): boolean =>
+  normalise(name)
+    .split(" ")
+    .every((w) => SUPPORTS.has(w) || VAGUE.has(w) || SMALL.has(w) || MY.has(w) || OLDER.includes(w) || YOUNGER.includes(w));
 
 /** True when something that was said can mean this relation. */
 export const supportsWord = (transcript: string, word: RelationWord) =>

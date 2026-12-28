@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { openFamily, spend } from "@/lib/access";
 import { PICK_WORDS, pickedText, pickPerson, typedIn, typedWords } from "@/lib/family/pick";
+import { inBothScripts } from "@/lib/family/scripts";
 import { fail, failFrom } from "@/lib/http";
 import { showTree } from "@/lib/show-tree";
 import { store } from "@/lib/store";
@@ -49,6 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       const plan = pickPerson({ tree, ...answer, text: c.transcript, language: c.language, clipId: c.id, newId: randomUUID });
       if (typeof plan === "string") return fail(409, plan);
       await save(c);
+      await inBothScripts(plan.save.people, session.language);
       await db.commit(c, plan);
     }
     return Response.json({ tree: await showTree(family.id) });

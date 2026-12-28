@@ -3,6 +3,7 @@ import { chat, type Message } from "@/lib/sarvam/chat";
 import { z } from "zod";
 import { isBareAnswer, type Expects } from "./agenda";
 import { checkChanges, parseReply, type Change, type CheckedChanges } from "./changes";
+import { isNotAName } from "./heard-words";
 import { quotedIn } from "./names";
 import type { Tree, Word } from "./types";
 import { RELATION_WORDS } from "./words";
@@ -106,7 +107,7 @@ async function readNames(question: string, transcript: string): Promise<Change[]
   try {
     return namesSchema
       .parse(parseReply(reply))
-      .names.filter((n) => quotedIn(n.name, transcript))
+      .names.filter((n) => quotedIn(n.name, transcript) && !isNotAName(n.name))
       .map((n, i) => ({ op: "add_person", temp_id: `p${i + 1}`, ...n, evidence: transcript }));
   } catch {
     return [];
