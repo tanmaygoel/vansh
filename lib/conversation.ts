@@ -101,6 +101,8 @@ export class Sender {
         const pause = RETRY_WAITS[failures++];
         if (pause === undefined) {
           this.report((e as Error).message);
+          // An elder should not have to find a button when the network comes back.
+          globalThis.addEventListener?.("online", () => void this.send(), { once: true });
           break;
         }
         await wait(pause);

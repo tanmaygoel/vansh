@@ -163,10 +163,20 @@ export function isBareAnswer(transcript: string): boolean {
   return said.length <= 6 && !hasRelationWord(transcript) && !said.some((w) => NO.has(w));
 }
 
+const SHRUGS = phrases("क्या मालूम|क्या पता|भगवान जाने|राम जाने|कौन जाने|kya maloom|kya pata|bhagwan jaane|bhagwan jane|god knows|who knows");
+/** What may stand round a shrug without telling us anything. */
+const NAMES_SOMETHING = new Set(phrases("नाम|naam|name|शायद|shayad|maybe|perhaps|था|थे|थी|tha|thi"));
+
+/** The question that is waiting for an answer. They are asked in a different order from the one they were thought of in. */
+export const lastAsked = <T extends { asked_at: string | null }>(questions: T[]): T | undefined =>
+  questions.filter((q) => q.asked_at).toSorted((a, b) => Date.parse(a.asked_at!) - Date.parse(b.asked_at!)).at(-1);
+
 /** True for "I don't know" and for "no, nobody", which both mean: ask something else. */
 export function passes(transcript: string): boolean {
   const said = normalise(transcript);
   const isShort = said.split(" ").length <= 7;
+  const words = said.split(" ");
+  if (words.length <= 10 && SHRUGS.some((p) => ` ${said} `.includes(` ${p} `)) && !words.some((w) => NAMES_SOMETHING.has(w))) return true;
   return (isShort && NOT_KNOWN.some((p) => ` ${said} `.includes(` ${p} `))) || NONE.includes(said);
 }
 

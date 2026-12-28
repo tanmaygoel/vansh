@@ -50,8 +50,12 @@ class Ask extends Error {
 /** Thrown when a change cannot be true, such as a person being their own ancestor. */
 class Impossible extends Error {}
 
-const samePerson = (a: Person, b: Person): Question => ({
-  text: `${nativeName(a)} और ${nativeName(b)}, क्या ये एक ही व्यक्ति हैं?`,
+/** `whose` tells two people with one name apart: "कैलाश के बेटे". */
+const samePerson = (a: Person, b: Person, whose = ""): Question => ({
+  text:
+    whose && sharesName(a, b)
+      ? `${nativeName(b)} नाम के एक और हैं, ${whose}। क्या ये वही हैं?`
+      : `${nativeName(a)} और ${nativeName(b)}, क्या ये एक ही व्यक्ति हैं?`,
   about: b.id,
   on_yes: { op: "same_person", a: a.id, b: b.id, ...YES },
 });
@@ -116,6 +120,16 @@ class Draft {
       .map((l) => this.get(l.from_person === id ? l.to_person : l.from_person));
   }
 
+  /** Who someone is, by the closest named person: "कैलाश के बेटे". Empty when nobody named is near. */
+  whose(id: string): string {
+    const isNamed = (p: Person) => !p.is_placeholder;
+    const isWoman = this.get(id).gender === "f";
+    const [parent, spouse, child] = [this.parents(id).find(isNamed), this.spouses(id).find(isNamed), this.children(id).find(isNamed)];
+    if (parent) return `${nativeName(parent)} ${isWoman ? "की बेटी" : "के बेटे"}`;
+    if (spouse) return `${nativeName(spouse)} ${isWoman ? "की पत्नी" : "के पति"}`;
+    return child ? `${nativeName(child)} ${isWoman ? "की माँ" : "के पिता"}` : "";
+  }
+
   siblings(id: string): Person[] {
     const found = new Map<string, Person>();
     for (const parent of this.parents(id)) for (const c of this.children(parent.id)) if (c.id !== id) found.set(c.id, c);
@@ -162,7 +176,9 @@ class Draft {
   sameSlot(a: string, b: string, saidSo = false): string {
     if (a === b) return a;
     const [pa, pb] = [this.get(a), this.get(b)];
-    if (!saidSo && !pa.is_placeholder && !pb.is_placeholder) throw new Ask(samePerson(pa, pb));
+    // A father and his son are never one person, so there is nothing to ask.
+    if (this.isAncestor(a, b) || this.isAncestor(b, a)) throw new Impossible("A person cannot be their own ancestor.");
+    if (!saidSo && !pa.is_placeholder && !pb.is_placeholder) throw new Ask(samePerson(pa, pb, this.whose(a)));
     // A named person stays before an unnamed one, and the one known longer before a newcomer.
     const isNewer = this.tree.people.indexOf(pa) > this.tree.people.indexOf(pb);
     const [gone, kept] = pa.is_placeholder || (!pb.is_placeholder && isNewer) ? [pa, pb] : [pb, pa];
@@ -441,6 +457,18 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     }
   };
 
+  /** False when what was said of the new name cannot be true of this person, so it is somebody else with that name. */
+  const canBe = (id: string, tempId: string): boolean =>
+    changes.every((c) => {
+      if (c.op !== "add_relation" || c.person !== tempId || !draft.tree.people.some((p) => p.id === c.of)) return true;
+      try {
+        draft.fork(c.evidence).relate(id, c.word, c.of);
+        return true;
+      } catch (e) {
+        return !(e instanceof Impossible);
+      }
+    });
+
   const setFacts = (d: Draft, id: string, c: Extract<Change, { op: "add_person" | "update_person" }>) => {
     const p = d.get(id);
     p.nicknames = [...new Set([...p.nicknames, ...(c.nicknames ?? [])])];
@@ -466,12 +494,12 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
       const matches = ctx.matches?.get(c.temp_id) ?? [];
       const isSame = (p: Person) =>
         !p.is_placeholder && sharesName(p, { names, nicknames: c.nicknames ?? [] }) && !(c.gender && p.gender && c.gender !== p.gender);
-      const same = d.tree.people.filter((p) => (ctx.matches ? matches.some((m) => m.person === p.id && m.same === "yes") : isSame(p)));
+      const same = d.tree.people.filter((p) => (ctx.matches ? matches.some((m) => m.person === p.id && m.same === "yes") : isSame(p)) && canBe(p.id, c.temp_id));
       const person = same.length === 1 ? same[0]! : d.add({ names });
       if (same.length === 1) {
         if (sharesName(person, { names, nicknames: [] })) person.names = { ...names, ...person.names };
         else d.alsoCalled(person.id, [names.native, names.latin]);
-      } else for (const m of matches) if (m.same !== "no") d.doubts.push(samePerson(d.get(m.person), person));
+      } else for (const m of matches) if (m.same === "unsure" || (m.same === "yes" && canBe(m.person, c.temp_id))) d.doubts.push(samePerson(d.get(m.person), person, d.whose(m.person)));
       setFacts(d, person.id, c);
       ids.set(c.temp_id, person.id);
       if (c.gender) guessed.set(person.id, c.gender);

@@ -1,4 +1,6 @@
 import { openFamily, spend } from "@/lib/access";
+import { lastAsked } from "@/lib/family/agenda";
+import { listenFor } from "@/lib/family/names";
 import { typedIn } from "@/lib/family/pick";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { transcribe } from "@/lib/sarvam/speech-to-text";
@@ -26,8 +28,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const already = await db.clip(family.id, id);
     if (already) return Response.json({ transcript: already.transcript });
 
-    const { people } = await db.tree(family.id);
-    const names = people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
+    const [{ people }, questions] = await Promise.all([db.tree(family.id), db.questions(session.id)]);
+    const names = listenFor(people, lastAsked(questions));
     const heard = await spend(family.id, () => transcribe(audio, session.language, names));
     // Background noise with no words is not worth keeping.
     if (!heard.text) return Response.json({ transcript: "" });
