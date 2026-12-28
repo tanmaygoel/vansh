@@ -2,7 +2,7 @@ import "server-only";
 import { existsSync, readFileSync } from "node:fs";
 import { DEMO_CLIPS, demoFamily } from "./demo";
 import { momentsFor, type Moment } from "./family/moments";
-import type { Word } from "./family/types";
+import type { Tree, Word } from "./family/types";
 
 /** Written by scripts/demo-voices.ts. */
 export type DemoVoices = Record<string, { words: Word[]; english: string }>;
@@ -11,6 +11,13 @@ export interface DemoStories {
   moments: Record<string, Moment[]>;
   english: Record<string, string>;
   hasSound: boolean;
+}
+
+/** One recording of the demo conversation, and the tree once it has been heard. */
+export interface Telling {
+  moment: Moment;
+  english: string;
+  tree: Tree;
 }
 
 export function demoStories(): DemoStories {
@@ -30,4 +37,15 @@ export function demoStories(): DemoStories {
     english: Object.fromEntries(Object.entries(voices).map(([id, v]) => [id, v.english])),
     hasSound: Object.keys(voices).length > 0,
   };
+}
+
+/** The whole demo conversation in order, starting from Mohan alone. */
+export function demoTelling(): { first: Tree; tellings: Telling[] } {
+  const { moments, english } = demoStories();
+  const { steps, stories } = demoFamily();
+  const tellings = DEMO_CLIPS.map(({ id }, i) => {
+    const about = stories.find((s) => s.id === id)!.people[0]!;
+    return { moment: moments[about]!.find((m) => m.kind === "story" && m.clip_id === id)!, english: english[id] ?? "", tree: steps[i + 1]! };
+  });
+  return { first: steps[0]!, tellings };
 }

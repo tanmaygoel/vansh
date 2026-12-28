@@ -117,10 +117,12 @@ const root: Person = {
 };
 
 /** The demo goes through the same rules as a real conversation, one recording after another. */
-export function demoFamily(): { tree: Tree; stories: Story[]; tellers: Map<string, string> } {
+export function demoFamily(): { tree: Tree; stories: Story[]; tellers: Map<string, string>; steps: Tree[] } {
   let tree: Tree = { people: [root], links: [], orders: [] };
   const stories: Story[] = [];
   const tellers = new Map<string, string>();
+  /** The tree as it stood before the first recording, and after each one. */
+  const steps = [tree];
   let n = 1;
   for (const clip of DEMO_CLIPS) {
     const idOf = (latin: string) => tree.people.find((p) => p.names.latin === latin)?.id ?? latin;
@@ -133,11 +135,12 @@ export function demoFamily(): { tree: Tree; stories: Story[]; tellers: Map<strin
     tellers.set(clip.id, idOf(clip.teller));
     const plan = applyChanges(tree, changes, [], { clipId: clip.id, language: "hi-IN", words: [], newId: () => `demo-${n++}` });
     tree = plan.tree;
+    steps.push(tree);
     stories.push(...plan.save.stories.map((s) => ({ ...s, id: clip.id })));
   }
   for (const p of tree.people) p.confirmed ||= CHECKED.has(p.names.latin ?? "");
   tree.emblems = emblemsFor(tree, stories);
-  return { tree, stories, tellers };
+  return { tree, stories, tellers, steps: steps.map((s) => ({ ...s, emblems: tree.emblems })) };
 }
 
 export const demoTree = (): Tree => demoFamily().tree;

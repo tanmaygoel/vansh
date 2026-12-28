@@ -87,7 +87,8 @@ export function usePlayer(onLight: (people: Set<string>) => void) {
     };
   }, [stop]);
 
-  async function play(key: string, url: string, moment?: Moment) {
+  /** Runs `then` only if the sound reaches its end, not if it is stopped. */
+  async function play(key: string, url: string, moment?: Moment, then?: () => void) {
     stop();
     const mine = turn.current;
     setError("");
@@ -126,7 +127,10 @@ export function usePlayer(onLight: (people: Set<string>) => void) {
     const follow = () => {
       if (mine !== turn.current) return;
       const now = sound.currentTime;
-      if (sound.ended || (moment?.end != null && now > moment.end + 0.3)) return stop();
+      if (sound.ended || (moment?.end != null && now > moment.end + 0.3)) {
+        stop();
+        return then?.();
+      }
       const words = moment?.words ?? [];
       const at = words.findLastIndex((w) => w.start !== null && w.start <= now);
       const named = words.filter((w) => w.person && w.start !== null && w.start <= now && now < w.start + GLOW).map((w) => w.person!);
@@ -218,7 +222,7 @@ export function StoryCard({ moment, teller, source, player, readIn }: { moment: 
 }
 
 /** The words as they were really said, following the voice. */
-function Spoken({ moment, at }: { moment: Moment; at: number }) {
+export function Spoken({ moment, at }: { moment: Moment; at: number }) {
   return (
     <p lang={moment.language} className="spoken">
       {moment.words.map((w, i) => (

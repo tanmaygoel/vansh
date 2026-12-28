@@ -82,3 +82,14 @@ it("times the words of a known text from what was heard", () => {
     { w: "चार", start: 4, end: 4 },
   ]);
 });
+
+describe("the demo conversation on the front page", () => {
+  it("starts with Mohan alone, and adds someone with every recording", () => {
+    const { tree, steps } = demoFamily();
+    const named = steps.map((s) => s.people.filter((p) => !p.is_placeholder).length);
+    expect(steps).toHaveLength(DEMO_CLIPS.length + 1);
+    expect(named[0]).toBe(1);
+    expect(named.every((n, i) => i === 0 || n > named[i - 1]!)).toBe(true);
+    expect(steps.at(-1)!.people).toEqual(tree.people);
+  });
+});

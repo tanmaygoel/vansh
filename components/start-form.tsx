@@ -12,10 +12,12 @@ export function StartForm({ trial = false }: { trial?: boolean }) {
 
   async function start(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const fields = Object.fromEntries(new FormData(e.currentTarget));
+    if (trial) fields.family = `${fields.teller}'s family`;
     setBusy(true);
     setError("");
     try {
-      const { token } = await post<{ token: string }>("/api/families", Object.fromEntries(new FormData(e.currentTarget)));
+      const { token } = await post<{ token: string }>("/api/families", fields);
       router.push(`/f/${token}`);
     } catch (err) {
       setError((err as Error).message);
@@ -25,16 +27,18 @@ export function StartForm({ trial = false }: { trial?: boolean }) {
 
   return (
     <form onSubmit={start}>
+      {!trial && (
+        <label>
+          Family name
+          <input name="family" required maxLength={80} autoComplete="off" />
+        </label>
+      )}
       <label>
-        Family name
-        <input name="family" required maxLength={80} autoComplete="off" />
+        {trial ? "Your name" : "Who will talk first?"}
+        <input name="teller" required maxLength={trial ? 60 : 80} autoComplete="off" />
       </label>
       <label>
-        Who will talk first?
-        <input name="teller" required maxLength={80} autoComplete="off" />
-      </label>
-      <label>
-        They are a
+        {trial ? "You are a" : "They are a"}
         <select name="gender" required defaultValue="">
           <option value="" disabled>
             Choose
@@ -44,7 +48,7 @@ export function StartForm({ trial = false }: { trial?: boolean }) {
         </select>
       </label>
       <label>
-        Language they will speak
+        {trial ? "Language you will speak" : "Language they will speak"}
         <select name="language" defaultValue="hi-IN">
           {Object.entries(LANGUAGES).map(([code, name]) => (
             <option key={code} value={code}>

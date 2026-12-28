@@ -54,18 +54,21 @@ interface Props {
   startIn: Language;
   /** Where stories and recordings come from. Without it, people cannot be opened. */
   source?: StorySource;
+  /** People being named in a recording that plays outside the tree. */
+  named?: Set<string>;
   /** Called when a relative has corrected something. */
   onTree?: (tree: Tree) => void;
 }
 
-export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Props) {
+export function FamilyTree({ tree, rootId, fresh, startIn, source, named: heard, onTree }: Props) {
   const [chosen, setChosen] = useState<string>();
   const [shown, setShown] = useState<Shown>(() => keys.find((key) => SHOWN[key].language === startIn) ?? "hindi");
   const named = tree.people.filter((p) => !p.is_placeholder);
   const viewerId = named.some((p) => p.id === chosen) ? chosen : rootId;
 
   const [openId, setOpenId] = useState<string>();
-  const [lit, setLit] = useState<Set<string>>(new Set());
+  const [inPanel, setLit] = useState<Set<string>>(new Set());
+  const lit = heard ?? inPanel;
   const open = named.find((p) => p.id === openId);
 
   const wide = useWide();
@@ -98,7 +101,7 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, onTree }: Pro
 
   return (
     <div className={open ? "family-tree opened" : "family-tree"} ref={box}>
-      {named.length > 1 && (
+      {named.length > 1 && !heard && (
         <div className="controls">
           <div className="seen-by">
             <label>
