@@ -241,6 +241,16 @@ input, select, textarea {
 .home h1 { font-size: clamp(2.3rem, 5.2vw, 4rem); line-height: 1.08; }
 .home .intro { gap: 1rem; max-width: 52rem; padding-top: 1rem; }
 .home .intro p { font-size: 1.25rem; max-width: 38rem; }
+.hero { display: grid; gap: 2rem; align-items: center; padding-bottom: 2.5rem; }
+.hero .buttons { margin-top: .75rem; }
+.cover-image img { display: block; width: 100%; max-width: 30rem; height: auto; margin-inline: auto; }
+.tree-intro { scroll-margin-top: 1rem; }
+.tree-intro h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); }
+.steps .paper { border: 0; border-radius: .25rem; }
+@media (min-width: 60rem) {
+  .hero { grid-template-columns: 1fr 1fr; gap: 3rem; min-height: calc(100dvh - 9rem); }
+  .cover-image img { width: auto; max-width: 100%; max-height: min(42rem, 100dvh - 11rem); }
+}
 .home > .buttons { padding-bottom: 1rem; }
 .home > .buttons .button { gap: .65rem; }
 .button.outline { background: transparent; color: var(--cream); border: 1.5px solid currentColor; }

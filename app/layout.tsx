@@ -15,9 +15,9 @@ import { siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: "Vansh: your parents talk, and the family tree draws itself",
-  description: "Hear your family's stories in their own voices, on a tree that grows as they speak.",
-  openGraph: { type: "website", siteName: "Vansh", images: [{ url: "/share.png", width: 1200, height: 630, alt: "The Kesari family tree in Vansh" }] },
+  title: "Vansh: the family book nobody had time to write",
+  description: "Your parents talk. Vansh draws the family tree and makes the book, with every story in their own voice.",
+  openGraph: { type: "website", siteName: "Vansh", images: [{ url: "/share.png", width: 1200, height: 630, alt: "The red cloth book of the Kesari family, made by Vansh" }] },
   twitter: { card: "summary_large_image" },
 };
 

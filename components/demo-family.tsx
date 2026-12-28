@@ -12,15 +12,13 @@ interface Props {
   stories: DemoStories;
   first: Tree;
   tellings: Telling[];
-  /** What stands beside the play button at the top of the page. */
-  children: React.ReactNode;
 }
 
 const nobody = new Set<string>();
 const added = (from: Tree, to: Tree) => new Set(to.people.filter((p) => !p.is_placeholder && !from.people.some((q) => q.id === p.id && !q.is_placeholder)).map((p) => p.id));
 
 /** The demo conversation. Played from the start, each person joins the tree at the moment their name is spoken. */
-export function DemoFamily({ tree, stories, first, tellings, children }: Props) {
+export function DemoFamily({ tree, stories, first, tellings }: Props) {
   const source = useMemo(() => demoSource(stories), [stories]);
   const [at, setAt] = useState<number>();
   /** How many recordings the tree on the screen includes. */
@@ -68,17 +66,16 @@ export function DemoFamily({ tree, stories, first, tellings, children }: Props) 
   const playing = telling && !player.error;
   return (
     <>
-      <div className="buttons">
-        {stories.hasSound && (
+      {stories.hasSound && (
+        <div className="buttons">
           <button className="button light" onClick={start}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 14 14">
               <path d="M2 1l11 6-11 6z" fill="currentColor" />
             </svg>
             Watch the tree draw itself
           </button>
-        )}
-        {children}
-      </div>
+        </div>
+      )}
       <section className={playing ? "leaf playing" : "leaf"} aria-labelledby="demo" ref={leaf}>
         {playing ? (
           <div className="speaking">

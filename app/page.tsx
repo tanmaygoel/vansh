@@ -8,6 +8,7 @@ import { relationsFrom } from "@/lib/family/relations";
 import { TRIAL } from "@/lib/trial";
 import book from "./book.webp";
 import call from "./call.webp";
+import storyPage from "./page.webp";
 
 export const dynamic = "force-static";
 
@@ -28,21 +29,38 @@ export default function Home() {
           वंश <b>Vansh</b>
         </span>
         <nav className="prints">
-          <Link href="/demo/book">The book</Link>
+          <a href="#tree">The tree</a>
           <a href="#how">How it works</a>
         </nav>
       </header>
-      <div className="intro">
-        <h1>Your parents talk, and the family tree draws itself.</h1>
-        <p>Vansh asks about the people they remember, keeps the stories in their own voice, and prints it all as a book.</p>
+      <div className="hero">
+        <div className="intro">
+          <h1>The family book nobody had time to write.</h1>
+          <p>
+            Your parents tell the stories. Vansh writes them down, draws the tree and makes the book, with a code beside each story that
+            plays it in their voice.
+          </p>
+          <div className="buttons">
+            <Link className="button light" href="/demo/book">
+              Open the book
+            </Link>
+            {TRIAL.on && (
+              <Link className="button outline" href="/try">
+                Try it with your voice
+              </Link>
+            )}
+          </div>
+        </div>
+        <Link href="/demo/book" className="cover-image" aria-label={`Open the book of ${DEMO_FAMILY}`}>
+          <Image src={book} alt="A book bound in red cloth, beside a page with a story in blue ink and a square code" sizes="(min-width: 60rem) 32rem, 90vw" preload />
+        </Link>
       </div>
-      <DemoFamily tree={tree} stories={demoStories()} {...demoTelling()}>
-        {TRIAL.on && (
-          <Link className="button outline" href="/try">
-            Try it with your voice
-          </Link>
-        )}
-      </DemoFamily>
+
+      <div id="tree" className="intro tree-intro">
+        <h2>They only have to talk. The tree draws itself.</h2>
+        <p>Hear Mohan remember his family, and watch each person appear as he says their name.</p>
+      </div>
+      <DemoFamily tree={tree} stories={demoStories()} {...demoTelling()} />
 
       <section id="how" className="how" aria-labelledby="how-title">
         <h2 id="how-title">A reason to call, and something to keep</h2>
@@ -63,9 +81,7 @@ export default function Home() {
           <li>
             <h3>It becomes a book</h3>
             <p>Printed like the registers that priests in Haridwar keep for families. Scan a code beside a story to hear it in the voice that told it.</p>
-            <Link href="/demo/book" aria-label={`Open the book of ${DEMO_FAMILY}`}>
-              <Image src={book} alt="Pages of the printed book, with stories in blue ink and square codes" sizes="(min-width: 60rem) 24rem, 90vw" />
-            </Link>
+            <Image className="paper" src={storyPage} alt="A page of the book about Shanti, with her story in Hindi and English and a code to scan" sizes="16rem" />
           </li>
         </ol>
       </section>
