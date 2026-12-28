@@ -1,4 +1,4 @@
-import { Segmenter } from "@/lib/audio/segmenter";
+import { SAMPLE_RATE, Segmenter } from "@/lib/audio/segmenter";
 import { downsampler, toWav } from "@/lib/audio/wav";
 import type { Expects } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
@@ -10,12 +10,22 @@ import { Finished, post } from "@/lib/post";
 const THINKING_TIME = 1_600;
 const STORY_TIME = 4_000;
 const RETRY_WAITS = [1_000, 3_000];
+/** An answer longer than this was cut on purpose, so that names reach the tree early, and is not joined to the next. */
+const SHORT_ANSWER = 7 * SAMPLE_RATE;
+/** Sarvam takes at most 30 seconds in one request. */
+const LONGEST = 28 * SAMPLE_RATE;
+/** How long the first part of an answer waits for the rest. */
+const HOLD = 10_000;
 
 interface Piece {
   id: string;
-  audio: Blob;
+  samples: Float32Array;
   heard: boolean;
   text: string;
+  /** The same answer may go on after a pause. */
+  goesOn: boolean;
+  /** The first part, already kept, when this is that part and the rest in one recording. */
+  first: Piece | null;
 }
 export interface Line {
   id: string;
@@ -64,6 +74,8 @@ export class Sender {
   constructor(
     private readonly api: string,
     private readonly on: SenderEvents,
+    /** True while more of the same answer is being said. */
+    private readonly goingOn = () => false,
   ) {}
 
   get isIdle(): boolean {
@@ -75,10 +87,32 @@ export class Sender {
     this.session = (await post<{ id: string }>(`${this.api}/sessions`, { ...about, consent: true })).id;
   }
 
-  add(samples: Float32Array): void {
-    this.queue.push({ id: crypto.randomUUID(), audio: toWav(samples), heard: false, text: "" });
+  /** With `goesOn`, what is said straight after it becomes part of the same recording. */
+  add(samples: Float32Array, goesOn = false): void {
+    this.queue.push(newPiece(samples, goesOn));
     this.report();
     void this.send();
+  }
+
+  /** What is said from now on answers something else. */
+  seal(): void {
+    for (const piece of this.queue) piece.goesOn = false;
+  }
+
+  /**
+   * People stop to look for a name: "my mother's name is ... Sushila". Read apart, the two halves say nothing.
+   * So while the speaker goes on, the first half waits, and both are then heard again as one recording.
+   */
+  private async joinRest(piece: Piece): Promise<boolean> {
+    for (const since = Date.now(); piece.goesOn && !this.queue[1] && this.goingOn() && Date.now() - since < HOLD; ) await wait(50);
+    const rest = this.queue[1];
+    if (!piece.goesOn || !rest || piece.samples.length + rest.samples.length > LONGEST) return false;
+    const samples = new Float32Array(piece.samples.length + rest.samples.length);
+    samples.set(piece.samples);
+    samples.set(rest.samples, piece.samples.length);
+    this.queue.splice(0, 2, { ...newPiece(samples, rest.goesOn), first: piece });
+    this.report();
+    return true;
   }
 
   async send(): Promise<void> {
@@ -91,16 +125,20 @@ export class Sender {
           const form = new FormData();
           form.set("id", piece.id);
           form.set("session", this.session);
-          form.set("audio", piece.audio);
+          form.set("audio", toWav(piece.samples));
+          for (let part = piece.first; part; part = part.first) form.append("replaces", part.id);
           const { transcript } = await post<{ transcript: string }>(`${this.api}/clips`, form);
           piece.heard = true;
           piece.text = transcript;
           if (transcript) this.on.line({ id: piece.id, text: transcript });
           else {
-            this.queue.shift();
+            // Nothing in the longer recording could be read, but the first part was.
+            if (piece.first) this.queue[0] = { ...piece.first, goesOn: false };
+            else this.queue.shift();
             continue;
           }
         }
+        if (await this.joinRest(piece)) continue;
         const { tree, heard = "learned", added = [], renamed = [] } = await post<{ tree: Tree; heard?: Heard["result"]; added?: string[]; renamed?: string[] }>(`${this.api}/clips/${piece.id}/understand`);
         this.on.tree(tree);
         this.on.heard({ id: piece.id, text: piece.text, result: heard, added, renamed });
@@ -130,6 +168,10 @@ export class Sender {
   private report(stuck = ""): void {
     this.on.unsent(this.queue.length, stuck);
   }
+}
+
+function newPiece(samples: Float32Array, goesOn: boolean): Piece {
+  return { id: crypto.randomUUID(), samples, heard: false, text: "", goesOn: goesOn && samples.length < SHORT_ANSWER, first: null };
 }
 
 const openMic = () =>
@@ -173,7 +215,7 @@ export class Conversation {
   private sound: AudioBufferSourceNode | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   readonly sender: Sender;
-  private readonly cutter = new Segmenter((samples) => this.sender.add(samples));
+  private readonly cutter = new Segmenter((samples) => this.sender.add(samples, !this.muted));
 
   constructor(
     private readonly api: string,
@@ -193,7 +235,7 @@ export class Conversation {
         on.line(line);
       },
       finished: (message) => this.finish(message),
-    });
+    }, () => !this.stopped && (this.cutter.speaking || this.open));
   }
 
   async start(teller: string | undefined, language: Language): Promise<void> {
@@ -338,6 +380,7 @@ export class Conversation {
 
   private turnTo(turn: Turn): void {
     this.open = false;
+    this.sender.seal();
     this.cutter.reset();
     if (this.asking) this.next = turn;
     this.sound?.stop();
@@ -364,6 +407,7 @@ export class Conversation {
   /** While muted, Vansh only listens, so a relative can ask the questions. */
   mute(on: boolean): void {
     this.muted = on;
+    this.sender.seal();
     if (on) this.sound?.stop();
   }
 
@@ -427,6 +471,7 @@ export class Conversation {
 
   private async play(sound: AudioBuffer): Promise<void> {
     if (this.stopped || this.muted) return;
+    this.sender.seal();
     const source = this.context.createBufferSource();
     source.buffer = sound;
     source.connect(this.context.destination);

@@ -25,8 +25,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const db = store();
     const session = await db.session(family.id, sessionId);
     if (!session) return fail(404, "This conversation has ended. Please start again.");
+    // The longer recording is kept first, so the words are never without the voice.
+    const parts = form!.getAll("replaces").filter(isUuid).filter((part) => part !== id);
+    const dropParts = async () => {
+      if (parts.length) await db.dropParts(session.id, parts).catch((e: unknown) => console.error(e instanceof Error ? e.message : "Parts were not deleted"));
+    };
     const already = await db.clip(family.id, id);
-    if (already) return Response.json({ transcript: already.transcript });
+    if (already) {
+      await dropParts();
+      return Response.json({ transcript: already.transcript });
+    }
 
     const [{ people }, questions] = await Promise.all([db.tree(family.id), db.questions(session.id)]);
     const names = listenFor(people, lastAsked(questions));
@@ -47,6 +55,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       },
       await audio.arrayBuffer(),
     );
+    await dropParts();
     return Response.json({ transcript: heard.text });
   } catch (e) {
     return failFrom(e);

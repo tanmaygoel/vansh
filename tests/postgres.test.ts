@@ -242,6 +242,20 @@ describe.each([
     expect((await db.audio(c.storage_path!))?.byteLength).toBe(8);
   });
 
+  it("deletes the parts of an answer, but never one that taught the tree something", async () => {
+    const { clip, session, say, family } = await begin();
+    const other = await begin();
+    const [part, longer, foreign] = [await clip(), await clip(), await other.clip()];
+    await say("mama", "Vinod");
+    const learned = (await db.recentClips(session.id, 9)).find((c) => c.understood)!;
+    await db.dropParts(session.id, [part.id, learned.id, foreign.id, randomUUID()]);
+    expect(await db.clip(family.id, part.id)).toBeNull();
+    expect(await db.audio(part.storage_path!)).toBeNull();
+    expect((await db.audio(longer.storage_path!))?.byteLength).toBe(8);
+    expect(await db.clip(family.id, learned.id)).toMatchObject({ understood: true });
+    expect(await db.clip(other.family.id, foreign.id)).not.toBeNull();
+  });
+
   it("returns the latest clips, oldest first", async () => {
     const { clip, session } = await begin();
     const ids = [(await clip()).id, (await clip()).id, (await clip()).id];

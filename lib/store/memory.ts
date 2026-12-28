@@ -142,6 +142,14 @@ export function memoryStore(): Store {
       if (clip.storage_path && audio) files.set(clip.storage_path, audio);
       clips.set(clip.id, structuredClone(clip));
     },
+    async dropParts(sessionId, ids) {
+      for (const id of ids) {
+        const c = clips.get(id);
+        if (c?.session_id !== sessionId || c.understood) continue;
+        clips.delete(id);
+        if (c.storage_path) files.delete(c.storage_path);
+      }
+    },
     async commit(clip, plan) {
       const saved = clips.get(clip.id);
       if (!saved || saved.understood) return false;

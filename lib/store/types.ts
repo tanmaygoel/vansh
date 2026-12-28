@@ -98,6 +98,8 @@ export interface Store {
   recentClips(sessionId: string, count: number): Promise<Clip[]>;
   /** The sound is null when the answer was typed. */
   saveClip(clip: Clip, audio: ArrayBuffer | null): Promise<void>;
+  /** Deletes the parts of an answer that are now in one longer recording. One that taught the tree something always stays. */
+  dropParts(sessionId: string, ids: string[]): Promise<void>;
   /** All or nothing. False when this clip was already recorded. */
   commit(clip: Clip, plan: Plan): Promise<boolean>;
   /** Oldest first. */

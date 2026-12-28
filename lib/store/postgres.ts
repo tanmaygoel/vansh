@@ -176,6 +176,14 @@ export function postgresStore(query: Query, files: Files): Store {
         [c.id, c.family_id, c.session_id, c.storage_path, c.transcript, JSON.stringify(c.words), c.language],
       );
     },
+    async dropParts(sessionId, ids) {
+      const gone = await all<{ storage_path: string | null }>(
+        "delete from clips where session_id = $1 and id = any($2::uuid[]) and not understood returning storage_path",
+        sessionId,
+        ids,
+      );
+      for (const { storage_path } of gone) if (storage_path) await files.removeAll(storage_path);
+    },
     async commit(clip, { save, remove, merge, forget, questions, problems }) {
       const row = await one<{ saved: boolean }>(
         "select commit_plan($1, $2, $3, $4::jsonb) as saved",
