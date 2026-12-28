@@ -91,7 +91,6 @@ export function DemoFamily({ tree, stories, first, tellings }: Props) {
         ) : (
           <div className="about">
             <h2 id="demo">The Kesari family</h2>
-            <p>Tap anyone to hear their story.</p>
             <p className="soft">A demo. This family is invented, and the voices are made by a computer.</p>
             {player.error && (
               <p className="error" role="alert">

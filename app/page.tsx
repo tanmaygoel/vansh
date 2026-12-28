@@ -53,16 +53,16 @@ export default function Home() {
 
       <section className="split" aria-labelledby="call">
         <div className="intro">
-          <h2 id="call">Then the rest of the family gets a call.</h2>
+          <h2 id="call">Send a relative one question. It opens like a call.</h2>
           <p>
-            Choose a relative, and Vansh suggests a question for them. Send it on WhatsApp. It opens like an incoming call: they answer,
-            hear the question and talk. No app, no account.
+            Pick anyone on the tree, and Vansh suggests a question for them. Send the link on WhatsApp. They tap answer, hear the question and
+            talk. No app, no account.
           </p>
           <blockquote lang="hi">
             किरण जी, आपकी साइकिल में घंटी किसने लगवाई थी?
             <footer lang="en">Kiran ji, who had the bell put on your bicycle?</footer>
           </blockquote>
-          <p>What she says joins the same tree, in her own voice. Now there is something to ask her about on Sunday.</p>
+          <p>What she says joins the same tree, in her own voice. When you call her on Sunday, you have something to talk about.</p>
         </div>
         <Image className="phone" src={call} alt="A call screen on a phone. The Kesari family is calling Kiran, with one question for her." sizes="18rem" />
       </section>
@@ -79,8 +79,8 @@ export default function Home() {
         <div className="intro">
           <h2 id="book-title">The family book nobody had time to write.</h2>
           <p>
-            It is printed like the registers that priests in Haridwar keep for families. Scan the code beside a story, and hear it in the
-            voice that told it.
+            Vansh makes a book that is ready to print, laid out like the registers that priests in Haridwar keep for families. Scan the code
+            beside a story, and hear it in the voice that told it.
           </p>
           <div className="buttons">
             <Link className="button outline" href="/demo/book">
@@ -130,7 +130,7 @@ export default function Home() {
         <ol>
           <li>
             <h3>Saaras hears it</h3>
-            <p>Sarvam&rsquo;s speech model writes down her words, each with its time, so that the name can light up as she says it.</p>
+            <p>Sarvam&rsquo;s speech model writes down her words and marks when each one is spoken, so a person lights up on the tree when you play it back.</p>
           </li>
           <li>
             <h3>Sarvam 105B understands it</h3>
@@ -142,8 +142,8 @@ export default function Home() {
           <li>
             <h3>Prism compares</h3>
             <p>
-              Is {SENTENCE.latin} the {displayName(pairs[0]!.known)} who is already on the tree? At {percent(MERGE_AT)} or more they are one person, at{" "}
-              {percent(NEW_AT)} or less they are two. In between, Vansh asks her.
+              Sarvam Prism scores how likely it is that {SENTENCE.latin} is the {displayName(pairs[0]!.known)} already on the tree. At {percent(MERGE_AT)} or
+              more, Vansh joins them as one person. At {percent(NEW_AT)} or less, they stay two. In between, Vansh asks Neela.
             </p>
           </li>
           <li>
@@ -151,8 +151,10 @@ export default function Home() {
             <p>A tau is a father&rsquo;s elder brother. This step is plain code. No model ever decides who is related to whom.</p>
           </li>
           <li>
-            <h3>Bulbul asks the next question</h3>
+            <h3>Bulbul speaks the next question</h3>
             <p>
+              Rules choose it, and Sarvam&rsquo;s voice model says it aloud.
+              <br />
               <b lang="hi">{next.text}</b>
               <br />
               {nextEnglish}
