@@ -19,11 +19,11 @@ export interface Line {
   id: string;
   text: string;
 }
-/** What came of one piece of speech. "nothing" is noise, or something that did not answer the question. */
+/** What came of one piece of speech. After "corrected" the question still waits; "nothing" is noise, or no answer. */
 export interface Heard {
   id: string;
   text: string;
-  result: "learned" | "passed" | "nothing";
+  result: "learned" | "corrected" | "passed" | "nothing";
   /** People who were put on the tree by it. */
   added: string[];
 }
@@ -148,7 +148,7 @@ export class Conversation {
     this.sender = new Sender(api, {
       ...on,
       heard: (heard) => {
-        if (heard.result !== "nothing") this.answered = true;
+        if (heard.result === "learned" || heard.result === "passed") this.answered = true;
         on.heard(heard);
       },
       finished: (message) => this.finish(message),

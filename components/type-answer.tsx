@@ -19,6 +19,7 @@ const ENGLISH = {
   add: "Add to the tree",
   adding: "Adding…",
   done: "Done",
+  corrected: "Corrected. The question is still open.",
   unread: "No name or relation was found in that. Write it another way, or take another question.",
   added: (name: string) => `${name} is on the tree.`,
 };
@@ -35,6 +36,7 @@ const HINDI: typeof ENGLISH = {
   add: "परिवार में जोड़िए",
   adding: "जोड़ रहे हैं…",
   done: "पूरा हुआ",
+  corrected: "ठीक कर दिया। अब इस सवाल का जवाब दीजिए।",
   unread: "इसमें कोई नाम या रिश्ता नहीं मिला। दूसरे शब्दों में लिखिए, या दूसरा सवाल लीजिए।",
   added: (name) => `परिवार में ${name} का नाम जुड़ गया।`,
 };
@@ -103,28 +105,31 @@ export function TypeAnswer({ token, person, chosen, language, tree, first = "", 
     setBusy("");
   }
 
-  /** False when nothing in the answer could be put on the tree. */
-  async function save(answer: object, understood: boolean): Promise<boolean> {
+  /** What came of the answer: "unread" when nothing in it could be put on the tree. */
+  async function save(answer: object, understood: boolean): Promise<"learned" | "corrected" | "unread"> {
     let isHeard = true;
+    let isFixed = false;
     id.current ||= crypto.randomUUID();
     let { tree: next } = await post<{ tree: Tree }>(`${api}/typed`, { ...answer, id: id.current, session: await open() });
     if (!understood) {
       const read = await post<{ tree: Tree; heard?: string }>(`${api}/clips/${id.current}/understand`);
       next = read.tree;
       isHeard = read.heard !== "nothing";
+      isFixed = read.heard === "corrected";
     }
     id.current = "";
     onTree(next);
     onAnswer?.();
-    return isHeard;
+    return isFixed ? "corrected" : isHeard ? "learned" : "unread";
   }
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     void run("sending", async () => {
-      const isHeard = await save({ text }, false);
-      if (!isHeard) return setNote(t.unread);
+      const result = await save({ text }, false);
+      if (result === "unread") return setNote(t.unread);
       setText("");
+      if (result === "corrected") return setNote(t.corrected);
       // The answer is saved, so a missing next question is not worth an error.
       await ask().catch(() => {});
     });

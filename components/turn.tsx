@@ -18,6 +18,7 @@ const ENGLISH = {
   missed: "Vansh did not get that. Please say it once more, or skip.",
   noisy: "Still not clear. If the room is noisy, use tap to speak.",
   passed: "No problem.",
+  corrected: "Corrected. The question is still open.",
   added: "Added",
   wrong: (name: string) => `${name} is wrong, take off the tree`,
   done: "That's my answer",
@@ -38,6 +39,7 @@ const HINDI: typeof ENGLISH = {
   missed: "समझ नहीं आया। एक बार फिर बोलिए, या छोड़ दीजिए।",
   noisy: "अब भी साफ़ नहीं है। शोर हो तो बटन दबाकर बोलिए।",
   passed: "कोई बात नहीं।",
+  corrected: "ठीक कर दिया। अब इस सवाल का जवाब दीजिए।",
   added: "जोड़ा",
   wrong: (name) => `${name} ग़लत है, हटाइए`,
   done: "मेरा जवाब पूरा हुआ",
@@ -113,7 +115,7 @@ export function Turn({ token, talk, language, tree, first = "", onTree }: Props)
             <small>{t.heard}</small> {heard.text}
           </p>
         )}
-        {heard?.result === "passed" && <p>{t.passed}</p>}
+        {(heard?.result === "passed" || heard?.result === "corrected") && <p>{t[heard.result]}</p>}
         {missed > 0 && !muted && <p>{missed > 1 && !byTap ? t.noisy : t.missed}</p>}
         {added.length > 0 && (
           <p className="chips">

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { openFamily, spend } from "@/lib/access";
-import { answerTo, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
+import { answerTo, onlyCorrects, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
 import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import { inBothScripts } from "@/lib/family/scripts";
@@ -77,7 +77,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
     const old = new Set(tree.people.filter((p) => !p.is_placeholder).map((p) => p.id));
     return Response.json({
       tree: await showTree(family.id),
-      heard: learned ? "learned" : (last?.on_yes || last?.expects) && saysNobody(clip.transcript) ? "passed" : "nothing",
+      heard: learned && onlyCorrects(last?.expects ?? null, checked.changes, tree) ? "corrected" : learned ? "learned" : (last?.on_yes || last?.expects) && saysNobody(clip.transcript) ? "passed" : "nothing",
       added: people.filter((p) => !p.is_placeholder && !old.has(p.id)).map((p) => p.id),
     });
   } catch (e) {

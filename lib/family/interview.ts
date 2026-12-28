@@ -35,7 +35,7 @@ export async function nextQuestion(s: InterviewState): Promise<{ text: string; a
   if (s.unclear && s.language === "hi-IN" && isUsable(s.unclear, s.asked)) return { text: s.unclear, about: null };
 
   const goal = s.unclear
-    ? `Ask this, reworded simply: ${s.unclear}`
+    ? `Say this same question in ${ENGLISH_NAMES[s.language]}, in simple words, with nothing added and names in the letters of that language: ${s.unclear}`
     : s.opening
       ? "This is the first question. Ask something easy and pleasant about where they were born and who was at home."
       : `Pick the most natural one of these to ask about:\n${s.gaps.slice(0, 6).map((g) => `- ${g.missing}`).join("\n") || "- any childhood memory"}`;

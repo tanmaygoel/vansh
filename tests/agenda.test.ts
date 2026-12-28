@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerTo, nextStep, passes, saysNobody, withCorrection, type Step } from "@/lib/family/agenda";
+import { answerTo, nextStep, onlyCorrects, passes, saysNobody, withCorrection, type Step } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
 import { add, apply, named, parentsOf, relate, teller } from "./helpers";
 
@@ -76,6 +76,17 @@ describe("placing an answer", () => {
     const after = apply(tree, changes).tree;
     expect(after.people).toHaveLength(2);
     expect(named(after, "Kailashchandra").id).toBe(named(tree, "Kailash").id);
+  });
+
+  it("does not make two names one father", () => {
+    expect(answerTo(father, [add("p1", "Ramesh"), add("p2", "Kiran")], "Ramesh aur Kiran", teller()).some((c) => c.op === "add_relation")).toBe(false);
+  });
+
+  it("keeps the question open while something earlier is put right", () => {
+    const tree = kailash();
+    const fix = [{ op: "rename_person", person: named(tree, "Kailash").id, name: "Kailashchandra", name_latin: "Kailashchandra", evidence: "x" } as const];
+    expect(onlyCorrects({ kind: "names", of: "me", m: "maa", f: "maa" }, fix, tree)).toBe(true);
+    expect(onlyCorrects(father, fix, tree)).toBe(false);
   });
 
   it("reads older and younger", () => {

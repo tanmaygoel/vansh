@@ -185,6 +185,13 @@ export function withCorrection(changes: Change[], transcript: string, tree: Tree
   return [...others, { op: "move_person", person: person.id, word, of: tellerId, evidence: transcript.slice(0, 600) }];
 }
 
+/** True when something said before was put right and the question itself still waits for its answer. */
+export function onlyCorrects(expects: Expects | null, changes: Change[], tree: Tree): boolean {
+  const isCorrection = changes.length > 0 && changes.every((c) => c.op === "rename_person" || c.op === "move_person" || c.op === "remove_person");
+  if (!isCorrection || expects?.kind !== "names") return false;
+  return expects.m !== expects.f || !personAt(tree, expects.of, expects.m);
+}
+
 /** Fills in what the question already said, for an answer that is only a name, or only "older". */
 export function answerTo(expects: Expects | null, changes: Change[], transcript: string, tree: Tree): Change[] {
   if (!expects) return changes;
@@ -210,6 +217,9 @@ export function answerTo(expects: Expects | null, changes: Change[], transcript:
       { op: "rename_person", person: holder.id, name: spelled, name_latin, evidence },
     ];
   }
+
+  // Two names cannot both be one father. Each is asked about instead.
+  if (m === f && isBare && changes.filter((c) => c.op === "add_person").length > 1) return changes;
 
   const out: Change[] = [];
   const placed: Change[] = [];
