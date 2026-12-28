@@ -47,7 +47,7 @@ export function looksLike(a: Pick<Person, "names" | "nicknames">, b: Pick<Person
  * with सुशीला on the tree, a sister called सुनीता and a bhabhi called सरिता were both written down as सुशीला.
  */
 export const listenFor = (people: Pick<Person, "names" | "nicknames">[], question: { key: string | null; expects: { kind: string } | null } | undefined): string[] =>
-  question && (!question.key || question.expects?.kind === "names") ? [] : people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
+  question && (!question.key || question.expects?.kind === "names" || question.expects?.kind === "rename") ? [] : people.flatMap((p) => [p.names.native, p.names.latin, ...p.nicknames]).filter((n): n is string => !!n);
 
 /** True when the quoted words really occur in the text, on word boundaries. */
 export function quotedIn(quote: string, text: string): boolean {

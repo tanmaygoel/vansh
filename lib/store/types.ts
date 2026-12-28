@@ -1,5 +1,6 @@
 import type { Expects } from "@/lib/family/agenda";
 import type { Plan, Question } from "@/lib/family/apply";
+import type { Change } from "@/lib/family/changes";
 import type { ClipText } from "@/lib/family/moments";
 import type { Person, Story, Tree, Word } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
@@ -98,11 +99,20 @@ export interface Store {
   recentClips(sessionId: string, count: number): Promise<Clip[]>;
   /** The sound is null when the answer was typed. */
   saveClip(clip: Clip, audio: ArrayBuffer | null): Promise<void>;
+  /** Deletes the parts of an answer that are now in one longer recording. One that taught the tree something always stays. */
+  dropParts(sessionId: string, ids: string[]): Promise<void>;
   /** All or nothing. False when this clip was already recorded. */
   commit(clip: Clip, plan: Plan): Promise<boolean>;
   /** Oldest first. */
   questions(sessionId: string): Promise<AskedQuestion[]>;
-  markAsked(session: Session, question: { id: string | null; text: string; about: string | null; key: string | null; expects: Expects | null }): Promise<void>;
+  /** Returns the id of the question. */
+  markAsked(session: Session, question: { id: string | null; text: string; about: string | null; key: string | null; expects: Expects | null }): Promise<string>;
+  /** Gives a yes its meaning back, after something that did not answer the question. */
+  keepYes(sessionId: string, questionId: string, change: Change): Promise<void>;
+  /** Renames the key of a question that got no answer, so that it comes round once more. */
+  postpone(sessionId: string, questionId: string): Promise<void>;
+  /** Takes back a question that something more urgent has interrupted. It is asked again next. */
+  reopen(sessionId: string, questionId: string): Promise<void>;
   /** What this family has been asked already. A question left on the screen when a conversation stopped can be asked again. */
   askedKeys(familyId: string, sessionId: string): Promise<Set<string>>;
   audio(path: string): Promise<ArrayBuffer | null>;

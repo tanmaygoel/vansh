@@ -59,7 +59,8 @@ const changeSchema = z.discriminatedUnion("op", [
   }),
 ]);
 
-export type Change = z.infer<typeof changeSchema>;
+/** `again` marks a second marriage that the speaker has said yes to. It is not in the schema, so a model cannot set it. */
+export type Change = z.infer<typeof changeSchema> & { again?: true };
 
 const unsureSchema = z.object({ question: z.string().min(1).max(200), about: ref.nullish() });
 export type Unsure = z.infer<typeof unsureSchema>;
