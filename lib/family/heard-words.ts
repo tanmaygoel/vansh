@@ -1,5 +1,5 @@
 import { normalise } from "./names";
-import type { RelationWord } from "./words";
+import { RELATION_WORDS, type RelationWord } from "./words";
 
 /**
  * Hindi and English words people actually say, and the relation words each one can support.
@@ -148,6 +148,17 @@ export function ownRelation(name: string, transcript: string): { word: RelationW
   // "Bade papa" is a tau in many homes, so an age word settles only brothers and sisters.
   const byAge = BY_AGE[word]?.[OLDER.includes(said[2]) ? 0 : 1];
   return byAge ? { word: byAge, evidence: said[1]! } : null;
+}
+
+/** The relation meant in "Vinod mama nahin, chacha hain". Null unless one word is denied and one other is left. */
+export function correctedWord(transcript: string): RelationWord | null {
+  const said = normalise(transcript).split(" ");
+  const isDenied = (i: number) => /^(नहीं|नही|nahi|nahin)$/.test(said[i + 1] ?? "") || /^not$/.test(said[i - 1] ?? "") || (/^(my|a|an)$/.test(said[i - 1] ?? "") && said[i - 2] === "not");
+  const relations = said.flatMap((w, i) => (SUPPORTS.has(w) && !COUSIN_WORDS.has(w) ? [{ w, denied: isDenied(i) }] : []));
+  const left = relations.filter((r) => !r.denied);
+  if (left.length !== 1 || left.length === relations.length || said.some((w) => SOMEONES.has(w))) return null;
+  const word = toRelationWord(left[0]!.w);
+  return RELATION_WORDS.find((r) => r === word) ?? null;
 }
 
 /** True when any word for a relation was said. */

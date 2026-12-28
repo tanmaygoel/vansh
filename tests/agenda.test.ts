@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerTo, nextStep, passes, saysNobody, type Step } from "@/lib/family/agenda";
+import { answerTo, nextStep, passes, saysNobody, withCorrection, type Step } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
 import { add, apply, named, parentsOf, relate, teller } from "./helpers";
 
@@ -99,6 +99,16 @@ describe("corrections", () => {
     expect(parentsOf(after, named(after, "Ramesh").id).toSorted()).toEqual(parentsOf(after, mother.id).toSorted());
   });
 
+  it("hears 'not my chacha, my mama' without the model", () => {
+    const tree = base();
+    const ramesh = named(tree, "Ramesh").id;
+    const read = (said: string) => withCorrection([], said, tree, "me");
+    for (const said of ["Ramesh chacha nahi, mama hain", "Ramesh चाचा नहीं, मामा हैं", "Ramesh is not my chacha, he is my mama"]) {
+      expect(read(said)).toEqual([expect.objectContaining({ op: "move_person", person: ramesh, word: "mama", of: "me" })]);
+    }
+    for (const said of ["Ramesh chacha hain", "Ramesh chacha nahi aaye", "Ramesh unke chacha nahi, mama hain"]) expect(read(said)).toEqual([]);
+  });
+
   it("removes someone, or keeps their place when others hang on them", () => {
     const tree = base();
     const ramesh = named(tree, "Ramesh").id;
@@ -118,5 +128,6 @@ describe("not knowing", () => {
   it("hears that there is nobody", () => {
     expect(saysNobody("मेरा कोई भाई नहीं है")).toBe(true);
     expect(saysNobody("अरे चाय लाओ")).toBe(false);
+    expect(saysNobody("नहीं चाय नहीं चाहिए")).toBe(false);
   });
 });

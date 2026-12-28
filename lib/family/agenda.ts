@@ -1,6 +1,6 @@
-import { hasRelationWord, supportsWord } from "./heard-words";
+import { correctedWord, hasRelationWord, supportsWord } from "./heard-words";
 import type { Change } from "./changes";
-import { normalise } from "./names";
+import { nameKeys, normalise, quotedIn } from "./names";
 import { displayName, nativeName, type Person, type Story, type Tree } from "./types";
 import { RELATION_STEPS, type RelationWord } from "./words";
 
@@ -164,14 +164,26 @@ export function passes(transcript: string): boolean {
   return (isShort && NOT_KNOWN.some((p) => ` ${said} `.includes(` ${p} `))) || NONE.includes(said);
 }
 
+const ANY = new Set(phrases("कोई|koi|any|no|none|nobody|married|शादी|shaadi"));
+
 /** True for "मेरा कोई भाई नहीं है": a short answer that names nobody because there is nobody. */
 export const saysNobody = (transcript: string): boolean => {
   const said = normalise(transcript).split(" ");
-  return said.length <= 10 && said.some((w) => NO.has(w) || w === "none" || w === "nobody" || w === "don");
+  return said.length <= 10 && said.some((w) => NO.has(w) || w === "don") && said.some((w) => ANY.has(w));
 };
 
 const OLDER = new Set(phrases("बड़े|बड़ा|बड़ी|bade|bada|badi|older|elder"));
 const YOUNGER = new Set(phrases("छोटे|छोटा|छोटी|chhote|chhota|chote|chota|younger"));
+
+/** Reads "विनोद मामा नहीं, चाचा हैं" by rule, because the model often leaves it out. */
+export function withCorrection(changes: Change[], transcript: string, tree: Tree, tellerId: string): Change[] {
+  const word = correctedWord(transcript);
+  const people = tree.people.filter((p) => p.id !== tellerId && [...nameKeys(p)].some((n) => quotedIn(n, transcript)));
+  const [person] = people;
+  if (!word || !person || people.length > 1) return changes;
+  const others = changes.filter((c) => !(["move_person", "add_relation", "remove_person"].includes(c.op) && "person" in c && c.person === person.id));
+  return [...others, { op: "move_person", person: person.id, word, of: tellerId, evidence: transcript.slice(0, 600) }];
+}
 
 /** Fills in what the question already said, for an answer that is only a name, or only "older". */
 export function answerTo(expects: Expects | null, changes: Change[], transcript: string, tree: Tree): Change[] {

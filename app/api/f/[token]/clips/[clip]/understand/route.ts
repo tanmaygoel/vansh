@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { openFamily, spend } from "@/lib/access";
-import { answerTo, passes, saysNobody } from "@/lib/family/agenda";
+import { answerTo, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
 import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import { inBothScripts } from "@/lib/family/scripts";
@@ -50,7 +50,10 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
         expects: last?.expects,
       }),
     );
-    checked.changes = answerTo(last?.expects ?? null, checked.changes, clip.transcript, tree);
+    checked.changes = answerTo(last?.expects ?? null, withCorrection(checked.changes, clip.transcript, tree, session.teller_person), clip.transcript, tree);
+    // The model likes to ask again what is asked anyway. Its question is worth a turn only for someone it could not place.
+    const isPlaced = (id: string) => checked.changes.some((c) => (c.op === "add_relation" && c.person === id) || (c.op === "add_link" && (c.from === id || c.to === id)));
+    checked.unsure = checked.unsure.filter((u) => checked.changes.some((c) => c.op === "add_person" && c.temp_id === u.about) && !isPlaced(u.about!));
     const leaving = checked.changes.flatMap((c) => (c.op === "remove_person" ? [c.person] : []));
     const spoken = await Promise.all(leaving.map((id) => id === session.teller_person || db.hasSpoken(family.id, id)));
     // Without Prism only equal names are taken as the same person, so the conversation can go on.
