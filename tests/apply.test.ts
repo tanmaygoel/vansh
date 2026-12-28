@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { applyChanges } from "@/lib/family/apply";
 import { findGaps } from "@/lib/family/gaps";
 import { EMPTY_TREE, displayName } from "@/lib/family/types";
 import { RELATION_WORDS } from "@/lib/family/words";
@@ -147,4 +149,11 @@ describe("findGaps", () => {
     expect(findGaps(tree, [], "me")[0]?.missing).toContain("how Gopal is related");
     expect(tree.people.map(displayName)).toContain("Gopal");
   });
+});
+
+it("asks who someone is when they were named and not placed", () => {
+  const plan = applyChanges(teller(), [{ op: "add_person", temp_id: "p1", name: "किरण", name_latin: "Kiran", evidence: "किरण" }], [], {
+    clipId: "c", language: "hi-IN", words: [], newId: randomUUID,
+  });
+  expect(plan.questions.map((q) => q.text)).toEqual(["किरण आपके क्या लगते हैं?"]);
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
+import { ownRelation, parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
 import { quotedIn } from "./names";
 import { genderOf, RELATION_WORDS } from "./words";
 import { commonYear } from "./years";
@@ -158,6 +158,13 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
     wellFormed.push({ change, at });
   });
 
+  const relatedNow = new Set(wellFormed.flatMap(({ change: c }) => (c.op === "add_relation" || c.op === "add_link" ? refsOf(c) : [])));
+  for (const { change: c, at } of [...wellFormed]) {
+    if (c.op !== "add_person" || relatedNow.has(c.temp_id)) continue;
+    const plain = ownRelation(c.name, ctx.transcript);
+    if (plain) wellFormed.push({ change: { op: "add_relation", person: c.temp_id, of: ctx.teller, ...plain }, at });
+  }
+
   const temps = new Set<string>();
   for (const { change } of wellFormed) if (change.op === "add_person") temps.add(change.temp_id);
 
@@ -193,6 +200,8 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
   const unsure = (Array.isArray(body.unsure) ? body.unsure : [])
     .map((u) => unsureSchema.safeParse(u))
     .flatMap((r) => (r.success ? [r.data] : []))
+    // Nobody can answer a question about "e2", which is the model's own label for a person.
+    .filter((u) => !/(?<![\p{L}\p{N}])[ep]\d+(?!\p{N})/u.test(u.question))
     .slice(0, 5);
 
   return { changes, unsure, problems };

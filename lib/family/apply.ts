@@ -495,6 +495,15 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     if (heard) heard.of[heard.field] = was(heard);
   }
 
+  // Someone who was named but not placed must be asked about, or they stay beside the tree.
+  const placed = new Set(draft.tree.links.flatMap((l) => [l.from_person, l.to_person]));
+  for (const id of new Set(ids.values())) {
+    const p = draft.tree.people.find((x) => x.id === id);
+    if (!p || placed.has(id) || before.people.some((x) => x.id === id) || [...questions, ...draft.doubts].some((q) => q.about === id)) continue;
+    if (unsure.some((u) => u.about && idOf(u.about) === id)) continue;
+    questions.push({ text: `${nativeName(p)} आपके क्या लगते हैं?`, about: id, on_yes: null });
+  }
+
   for (const u of unsure) questions.push({ text: u.question, about: u.about ? idOf(u.about) : null, on_yes: null });
 
   // A doubt may have been settled by a later change in the same breath.

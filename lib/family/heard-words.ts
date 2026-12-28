@@ -123,3 +123,29 @@ export function relationProblem(r: { person: string; word: RelationWord; of: str
   }
   return null;
 }
+
+const OLDER = "बड़े बड़ा बड़ी bade bada badi elder older".split(" ").map(normalise);
+const YOUNGER = "छोटे छोटा छोटी chhote chhota chhoti chote chota choti younger".split(" ").map(normalise);
+const BY_AGE: Partial<Record<RelationWord, [older: RelationWord, younger: RelationWord]>> = {
+  bhai: ["bada_bhai", "chhota_bhai"],
+  behen: ["badi_behen", "chhoti_behen"],
+};
+/** What can stand between a relation and the name: "meri bua ji ka naam Kiran", "my father's name is Kailash". */
+const BETWEEN = "(?: (?:जी|ji|श्री|shri))?(?: (?:का|की|ka|ki|s) (?:नाम|naam|name))?(?: (?:is|was))?";
+
+/**
+ * The relation in the plainest thing a family member says, "meri bua Kiran" or "my younger brother Dinesh".
+ * The model sometimes misses it late in a conversation, and it needs no judgement. Null for anything less plain.
+ */
+export function ownRelation(name: string, transcript: string): { word: RelationWord; evidence: string } | null {
+  const own = [...MY].map(normalise).join("|");
+  const said = ` ${normalise(transcript)} `.match(
+    new RegExp(` ((?:${own}) (?:(${[...OLDER, ...YOUNGER].join("|")}) )?(\\S+)${BETWEEN} ${normalise(name)}) `, "u"),
+  );
+  const word = said && !COUSIN_WORDS.has(said[3]!) ? SUPPORTS.get(said[3]!)?.[0] : undefined;
+  if (!said || !word) return null;
+  if (!said[2]) return { word, evidence: said[1]! };
+  // "Bade papa" is a tau in many homes, so an age word settles only brothers and sisters.
+  const byAge = BY_AGE[word]?.[OLDER.includes(said[2]) ? 0 : 1];
+  return byAge ? { word: byAge, evidence: said[1]! } : null;
+}

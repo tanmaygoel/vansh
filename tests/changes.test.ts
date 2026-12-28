@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkChanges, parseReply } from "@/lib/family/changes";
-import { parentLinkProblem, relationProblem, toRelationWord } from "@/lib/family/heard-words";
+import { ownRelation, parentLinkProblem, relationProblem, toRelationWord } from "@/lib/family/heard-words";
 import { check } from "./helpers";
 
 const said = "मेरे बड़े भाई रमेश जयपुर में रहते थे";
@@ -34,7 +34,7 @@ describe("checkChanges", () => {
 
   it("ignores punctuation and case in evidence", () => {
     const r = check([{ ...ramesh, name: "Ramesh", evidence: "my brother ramesh" }], "My brother, Ramesh.");
-    expect(r.changes).toHaveLength(1);
+    expect(r.changes[0]).toMatchObject({ op: "add_person", evidence: "my brother ramesh" });
   });
 
   it("rejects links to people who do not exist, including people it rejected", () => {
@@ -147,4 +147,36 @@ describe("people and relations that do not fit", () => {
     const { problems } = read([add("p2", "महेश", "m"), phupha, add("p3", "रेलवे", "m")]);
     expect(problems).toEqual([expect.stringContaining('"रेलवे"')]);
   });
+});
+
+describe("ownRelation", () => {
+  it.each([
+    ["किरण", "मेरी बुआ किरण गाँव की पहली लड़की थीं", "bua"],
+    ["Dinesh", "My younger brother Dinesh lives in Pune", "chhota_bhai"],
+    ["सुरेश", "मेरे बड़े भाई सुरेश थे", "bada_bhai"],
+    ["Kailash", "my father's name is Kailash", "pita"],
+    ["Kiran", "meri bua ji ka naam Kiran tha", "bua"],
+  ])("reads whose %s is when it is said plainly", (name, said, word) => {
+    expect(ownRelation(name, said)?.word).toBe(word);
+  });
+
+  it.each([
+    ["कमला", "मेरे भाई की पत्नी कमला"],
+    ["Kamla", "mere tau Ramesh ki patni Kamla"],
+    ["रमेश", "उनके भाई रमेश"],
+    ["Ramesh", "mere bade papa Ramesh"],
+    ["अनिल", "मेरे चचेरे भाई अनिल"],
+    ["Ramesh", "my uncle Ramesh"],
+  ])("leaves %s to the model in: %s", (name, said) => {
+    expect(ownRelation(name, said)).toBeNull();
+  });
+});
+
+it("places someone the model named but did not relate, and never asks about its own labels", () => {
+  const bua = { op: "add_person", temp_id: "p1", name: "किरण", name_latin: "Kiran", evidence: "बुआ किरण" };
+  const r = checkChanges(
+    { changes: [bua], unsure: [{ question: "क्या किरण e1 की बुआ हैं या e2/e3 की?", about: "p1" }] },
+    { transcript: "मेरी बुआ किरण ने साइकिल चलाई", recent: [], wordCount: 6, known: new Set(["e1", "e2", "e3"]), teller: "e1" },
+  );
+  expect(r).toMatchObject({ problems: [], unsure: [], changes: [{ op: "add_person" }, { op: "add_relation", person: "p1", of: "e1", word: "bua" }] });
 });
