@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { answerTo, askName, canWait, hasAnswer, languageOf, LATER, nextStep, type Expects } from "@/lib/family/agenda";
 import { branchFor } from "@/lib/family/branch";
@@ -180,4 +181,11 @@ describe("the family as a list", () => {
     expect(generations.map((g) => g.people.map((p) => p.names.latin))).toEqual([["Gopal"], ["Kailash"], ["Mohan"], ["Rahul"]]);
     expect(waiting.map((p) => p.id)).toEqual(["x"]);
   });
+});
+
+// The row of buttons under a question once had the bare class "now", which turned the marked word of every recording into a wide bar.
+it("the mark on a spoken word gets no other style named now", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  expect(css.match(/^\.now\b.*$/gm)).toBeNull();
+  expect(css).toMatch(/^\.spoken \.now \{/m);
 });

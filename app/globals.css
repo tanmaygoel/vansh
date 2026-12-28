@@ -159,7 +159,7 @@ input, select, textarea {
 /* Said by the button beside it, and kept for a screen reader. */
 .unseen { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 .button.wide { flex: 1 1 100%; min-height: 4rem; font-size: 1.3rem; }
-.now { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-height: 3.25rem; }
+.turn .now { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-height: 3.25rem; }
 
 /* While somebody is talking: the branch that is growing, one question, and a way to stop. */
 .live { display: grid; gap: .75rem; width: 100%; max-width: 40rem; margin-inline: auto; }
@@ -194,7 +194,7 @@ input, select, textarea {
   .branch path.new { animation: arrive .6s ease; }
 }
 .call .branch { padding: 0; background: var(--paper); color: var(--ink); border-radius: .25rem; box-shadow: 0 0 0 .75rem var(--paper), 0 .4rem 1.4rem .75rem rgb(58 10 6 / .55); }
-.call .heard, .call .now { justify-content: center; justify-items: center; }
+.call .heard, .call .turn .now { justify-content: center; justify-items: center; }
 .call .joined b, .call .joined .link { color: inherit; }
 .call .joined { justify-content: center; }
 .call .chip[aria-pressed="true"] { background: var(--cream); border-color: var(--cream); color: var(--madder-dark); }
