@@ -83,6 +83,15 @@ export interface CheckContext {
   asksForNames?: boolean;
 }
 
+const said = (words: string) => new RegExp(`(?<![\\p{L}\\p{M}])(?:${words})(?![\\p{L}\\p{M}])`, "iu");
+const DENIES = "नहीं|नही|nahi|nahin|no|not|isn't|wrong|galat|गलत|ग़लत";
+/** What must have been said before something already on the tree is changed. The model is too ready to remove people. */
+const NEEDED: Partial<Record<Change["op"], RegExp>> = {
+  rename_person: said(`${DENIES}|नाम|naam|name|called`),
+  move_person: said(DENIES),
+  remove_person: said("हटा|हटाओ|हटाइए|हटा दो|निकाल|निकालो|निकालिए|मिटा|मिटाओ|मिटाइए|hata|hatao|hataiye|nikalo|remove|delete|take \\S+(?: \\S+)? off|no such person|nobody called|ऐसा कोई नहीं|ऐसे कोई नहीं|नाम का कोई नहीं"),
+};
+
 /** Finds the JSON object in a reply that may have a code fence or stray words around it. */
 export function parseReply(reply: string): unknown {
   const start = reply.indexOf("{");
@@ -146,6 +155,7 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
       problems.push(`${at}: evidence "${change.evidence}" is not in the transcript word for word.`);
       return;
     }
+    if (NEEDED[change.op]?.test(ctx.transcript) === false) return;
     if ((change.op === "add_person" || change.op === "rename_person") && ![ctx.transcript, ...ctx.recent].some((t) => quotedIn(change.name, t))) {
       problems.push(`${at}: name "${change.name}" was not said. Copy it exactly as the transcript spells it.`);
       return;

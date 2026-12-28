@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { answerTo, nextStep, onlyCorrects, passes, saysNobody, withCorrection, type Step } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
-import { add, apply, named, parentsOf, relate, teller } from "./helpers";
+import { add, apply, check, named, parentsOf, relate, teller } from "./helpers";
 
 /** Walks the whole conversation. `answers` gives the names said to each question; anything else is "I don't know". */
 function talk(tree: Tree, answers: Record<string, [string, "m" | "f"][]>, limit = 80) {
@@ -63,6 +63,11 @@ describe("placing an answer", () => {
   it("drops a relation the model guessed when only a name was said", () => {
     const wrong = [add("p1", "Kailash", { gender: "m" }), relate("p1", "bhai")];
     expect(answerTo(father, wrong, "Kailash", teller()).filter((c) => c.op === "add_relation")).toEqual([expect.objectContaining({ word: "pita" })]);
+  });
+
+  it("drops what the model adds about anyone else when only a name was said", () => {
+    const extra = [relate("me", "maa"), { op: "add_link", type: "parent_of", from: "x", to: "me", evidence: "x" } as const];
+    expect(answerTo(father, extra, "नहीं, कैलाश नहीं, कैलाशचंद्र नाम है", teller())).toEqual([]);
   });
 
   it("keeps a relation that was said in answer to another question", () => {
@@ -130,6 +135,19 @@ describe("corrections", () => {
     const kept = apply(withSon, [{ op: "remove_person", person: ramesh, evidence }]);
     expect(kept.forget).toEqual([]);
     expect(kept.tree.people.find((p) => p.id === ramesh)!.is_placeholder).toBe(true);
+  });
+});
+
+describe("what the model may change by itself", () => {
+  const fix = (change: object, said: string) => check([{ person: "e3", evidence: said, ...change }], said, ["e1", "e3"]).changes.length;
+  it("removes nobody unless the speaker asks for it", () => {
+    expect(fix({ op: "remove_person" }, "नहीं नहीं, दोनों अलग हैं")).toBe(0);
+    expect(fix({ op: "remove_person" }, "रमेश को हटा दो")).toBe(1);
+    expect(fix({ op: "remove_person" }, "Dinesh is not my brother, take him off")).toBe(1);
+  });
+  it("moves and renames only when something was denied", () => {
+    expect(fix({ op: "move_person", of: "e1", word: "mama" }, "मेरे मामा रमेश")).toBe(0);
+    expect(fix({ op: "rename_person", name: "राकेश", name_latin: "Rakesh" }, "नहीं, राकेश")).toBe(1);
   });
 });
 

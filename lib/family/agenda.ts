@@ -195,6 +195,11 @@ export function onlyCorrects(expects: Expects | null, changes: Change[], tree: T
 /** Fills in what the question already said, for an answer that is only a name, or only "older". */
 export function answerTo(expects: Expects | null, changes: Change[], transcript: string, tree: Tree): Change[] {
   if (!expects) return changes;
+  // Without a relation word no relation was said, whatever the model makes of it. The question gives it instead.
+  if (expects.kind === "names" && !hasRelationWord(transcript)) {
+    const { of, m, f } = expects;
+    changes = changes.filter((c) => (c.op !== "add_relation" || (c.of === of && (c.word === m || c.word === f))) && !(c.op === "add_link" && c.type === "parent_of"));
+  }
   const said = normalise(transcript).split(" ");
   if (expects.kind === "age") {
     const [older, younger] = [said.some((w) => OLDER.has(w)), said.some((w) => YOUNGER.has(w))];

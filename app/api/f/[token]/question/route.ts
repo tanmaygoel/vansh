@@ -1,8 +1,10 @@
 import { openFamily, spend } from "@/lib/access";
 import { nextStep } from "@/lib/family/agenda";
+import { forTranslation } from "@/lib/family/moments";
 import { nextQuestion } from "@/lib/family/interview";
 import { voiceOf } from "@/lib/family/voice";
 import { fail, failFrom, isUuid } from "@/lib/http";
+import { translateStory } from "@/lib/sarvam/translate";
 import type { Language } from "@/lib/languages";
 import { store } from "@/lib/store";
 import type { Clip } from "@/lib/store/types";
@@ -45,11 +47,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       const text =
         clips.length === 0
           ? unclear.text
-          : (
-              await spend(family.id, () =>
-                nextQuestion({ language, gaps: [], unclear: unclear.text, asked: questions.filter((q) => q.asked_at).map((q) => q.text), opening: false, recent: [] }),
-              )
-            )?.text;
+          : language === "hi-IN"
+            ? unclear.text
+            : // These are written in Hindi, and the names in them must not change on the way.
+              await spend(family.id, () => translateStory(forTranslation(unclear.text, tree.people, language), "hi-IN", language));
       if (text) {
         const audio = await sound(text, false);
         await db.markAsked(session, { id: unclear.id, text, about: unclear.about, key: null, expects: null });
