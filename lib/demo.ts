@@ -101,7 +101,7 @@ export const DEMO_CLIPS: DemoClip[] = [
 /** People that a relative has looked at and said are right. */
 const CHECKED = new Set(["Harinarayan", "Shanti", "Kailash", "Pushpa", "Sudha", "Neela", "Tara"]);
 
-const root: Person = {
+export const demoRoot: Person = {
   id: DEMO_ROOT,
   names: { latin: ROOT, native: "मोहन" },
   nicknames: [],
@@ -118,7 +118,7 @@ const root: Person = {
 
 /** The demo goes through the same rules as a real conversation, one recording after another. */
 export function demoFamily(): { tree: Tree; stories: Story[]; tellers: Map<string, string>; steps: Tree[] } {
-  let tree: Tree = { people: [root], links: [], orders: [] };
+  let tree: Tree = { people: [demoRoot], links: [], orders: [] };
   const stories: Story[] = [];
   const tellers = new Map<string, string>();
   /** The tree as it stood before the first recording, and after each one. */

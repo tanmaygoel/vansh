@@ -37,7 +37,7 @@ export function DemoFamily({ tree, stories, first, tellings }: Props) {
     },
     [first, tellings],
   );
-  const player = usePlayer(onLight);
+  const player = usePlayer(onLight, useCallback(() => setAt(undefined), []));
 
   function tell(i: number) {
     const telling = tellings[i];
@@ -72,7 +72,7 @@ export function DemoFamily({ tree, stories, first, tellings }: Props) {
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 14 14">
               <path d="M2 1l11 6-11 6z" fill="currentColor" />
             </svg>
-            Watch the tree draw itself
+            Play all {tellings.length} stories
           </button>
         </div>
       )}
@@ -91,7 +91,6 @@ export function DemoFamily({ tree, stories, first, tellings }: Props) {
         ) : (
           <div className="about">
             <h2 id="demo">The Kesari family</h2>
-            <p>Tap anyone to hear their story.</p>
             <p className="soft">A demo. This family is invented, and the voices are made by a computer.</p>
             {player.error && (
               <p className="error" role="alert">
@@ -104,6 +103,7 @@ export function DemoFamily({ tree, stories, first, tellings }: Props) {
           tree={playing ? treeAfter(heard) : tree}
           rootId={DEMO_ROOT}
           startIn="hi-IN"
+          list
           source={playing ? undefined : source}
           named={playing ? lit : undefined}
           fresh={playing && heard > at! ? added(treeAfter(at!), treeAfter(heard)) : undefined}

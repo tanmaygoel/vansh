@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { DEMO_CLIPS, demoFamily } from "./demo";
 import { momentsFor, type Moment } from "./family/moments";
 import type { Tree, Word } from "./family/types";
+import { intro, introMoments, type IntroVoices } from "./intro";
 
 /** Written by scripts/demo-voices.ts. */
 export type DemoVoices = Record<string, { words: Word[]; english: string }>;
@@ -48,4 +49,12 @@ export function demoTelling(): { first: Tree; tellings: Telling[] } {
     return { moment: moments[about]!.find((m) => m.kind === "story" && m.clip_id === id)!, english: english[id] ?? "", tree: steps[i + 1]! };
   });
   return { first: steps[0]!, tellings };
+}
+
+/** The opening of the home page, with its sound when the build has made it. */
+export function introWithVoices() {
+  const file = "public/demo/intro.json";
+  const voices = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as IntroVoices) : {};
+  const { lines, seats, tree } = intro();
+  return { lines, seats, moments: introMoments({ lines, seats, tree }, voices), hasSound: lines.every(({ id }) => id in voices) };
 }

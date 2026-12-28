@@ -343,48 +343,69 @@ input, select, textarea {
 }
 
 /* The front page. */
-.home h1 { font-size: clamp(2.3rem, 5.2vw, 4rem); line-height: 1.08; }
-.home .intro { gap: 1rem; max-width: 52rem; padding-top: 1rem; }
-.home .intro p { font-size: 1.25rem; max-width: 38rem; }
-.hero { display: grid; gap: 2rem; align-items: center; padding-bottom: 2.5rem; }
-.hero .buttons { margin-top: .75rem; }
-.cover-image img { display: block; width: 100%; max-width: 30rem; height: auto; margin-inline: auto; }
-.tree-intro { scroll-margin-top: 1rem; }
-.tree-intro h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); }
-.steps .paper { border: 0; border-radius: .25rem; }
-@media (min-width: 60rem) {
-  .hero { grid-template-columns: 1fr 1fr; gap: 3rem; min-height: calc(100dvh - 9rem); }
-  .cover-image img { width: auto; max-width: 100%; max-height: min(42rem, 100dvh - 11rem); }
-}
-.home > .buttons { padding-bottom: 1rem; }
-.home > .buttons .button { gap: .65rem; }
+.home h1 { font-size: clamp(2.3rem, 4.8vw, 3.75rem); line-height: 1.08; }
+.home h3 { margin: 0; font: 600 1.35rem/1.25 var(--head); }
+.home h1 span { display: block; text-wrap: balance; }
+.home .intro { gap: 1rem; max-width: 40rem; }
+.home .intro p { font-size: 1.25rem; max-width: 34rem; }
+.home .intro h2, .end h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); }
+.home section { scroll-margin-top: 1.5rem; }
+.home blockquote { margin: .5rem 0; padding: 1.25rem 1.5rem; background: var(--card); color: var(--indigo); font: 400 1.6rem/1.5 var(--serif); border-radius: .25rem; }
+.home blockquote footer { margin-top: .4rem; color: var(--soft); font: 400 1.05rem/1.5 var(--sans); }
 .button.outline { background: transparent; color: var(--cream); border: 1.5px solid currentColor; }
 .button.outline:hover { background: rgb(251 238 203 / .12); }
+.home .button { gap: .65rem; }
+
+/* Three questions and three answers, and the family that they make. */
+.hero { display: grid; gap: 1.75rem; align-items: center; padding-block: .75rem 2rem; }
+.hero .buttons { margin-top: .5rem; }
+.opening { gap: 1rem; padding-bottom: 1rem; }
+.opening .branch { max-width: 26rem; }
+.opening .branch .empty small { margin-top: .3rem; }
+@media (max-width: 30rem) {
+  .home .top, .home .prints { gap: .5rem 1rem; }
+  .home .wide-only { display: none; }
+  .hero { padding-top: 0; gap: 1.25rem; }
+  .hero .button { padding-inline: 1.1rem; }
+}
+.exchanges { display: grid; padding-top: 1rem; border-top: 1px solid var(--edge); }
+.exchange { grid-area: 1 / 1; display: grid; gap: .75rem; align-content: start; }
+.exchange > div { display: grid; }
+.exchange .who-speaks { display: flex; align-items: center; gap: .6rem; color: var(--soft); font-size: 1rem; }
+.exchange .hearing .who-speaks { color: var(--madder-dark); font-weight: 600; }
+.exchange .spoken { font: 600 1.5rem/1.4 var(--head); color: var(--indigo); }
+.exchange .mohan .spoken { color: var(--ink); font: 400 1.5rem/1.4 var(--serif); }
+.exchanges .away { visibility: hidden; }
+
+.split { display: grid; gap: 2rem; align-items: center; padding-block: 2.5rem; }
+.phone { display: block; width: 100%; max-width: 16rem; height: auto; margin-inline: auto; border: 2px solid var(--cream); border-radius: 1.75rem; box-shadow: 0 .4rem 1.4rem rgb(58 10 6 / .55); }
+.cover-image img { display: block; width: 100%; max-width: 30rem; height: auto; margin-inline: auto; }
+.whole { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-block: 2rem; }
 .speaking { position: sticky; top: 0; z-index: 1; display: grid; gap: .75rem; padding-block: .75rem; background: var(--paper); }
 .speaking .words { display: grid; gap: .35rem; min-height: 19rem; align-content: start; }
 .playing { align-content: start; min-height: 96dvh; }
 .speaking .spoken { font-size: 1.35rem; }
-.home h3 { margin: 0; font: 600 1.35rem/1.25 var(--head); }
-.how { display: grid; gap: 1.75rem; padding-block: 3rem 2rem; color: var(--cream); scroll-margin-top: 1rem; }
-.how h2, .end h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); }
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3rem; }
-.steps li { display: grid; gap: .75rem; align-content: start; }
-.steps img { display: block; width: 100%; height: auto; margin-top: .5rem; }
-.calls .about { align-content: start; gap: .75rem; }
-.steps li > img { border: 2px solid var(--cream); max-width: 15rem; border-radius: 1.5rem; box-shadow: 0 .4rem 1.4rem rgb(58 10 6 / .55); }
-.steps blockquote { margin: .5rem 0 0; padding: 1.5rem; background: var(--paper); color: var(--indigo); font: 400 1.6rem/1.5 var(--serif); border-radius: .25rem; box-shadow: 0 .4rem 1.4rem rgb(58 10 6 / .55); }
-.steps footer { margin-top: .75rem; color: var(--soft); font: 400 1.05rem/1.5 var(--sans); }
+.calls .about, .sentence .about { align-content: start; gap: .75rem; }
+.calls h2, .sentence h2 { font-size: clamp(1.6rem, 2.6vw, 2rem); }
+/* Already on paper, so the quote is only larger writing here. */
+.home .sentence blockquote { margin: .75rem 0 0; padding: 0; background: none; font-size: clamp(1.7rem, 2.6vw, 2.1rem); text-wrap: balance; }
 .who { display: grid; gap: 1.25rem; justify-items: start; }
 .who .emblem { width: 8rem; }
 .who dl { width: 100%; margin: 0; }
 .who dl div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; padding-block: .6rem; border-top: 1px solid var(--edge); }
 .who dd { margin: 0; }
 .who b { color: var(--madder); font: 600 1.5rem/1.3 var(--head); }
+.sentence ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.sentence li { counter-increment: step; display: grid; grid-template-columns: 2rem 1fr; gap: .15rem .5rem; padding-block: 1rem; border-top: 1px solid var(--edge); }
+.sentence li::before { content: counter(step); grid-row: span 2; color: var(--madder); font: 600 1.35rem/1.25 var(--head); }
 .end { display: grid; gap: 1.25rem; padding-block: 3rem 1rem; color: var(--cream); }
-.end .fine { max-width: 40rem; }
 @media (min-width: 60rem) {
-  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem; }
-  .calls { grid-template-columns: 1fr 1.3fr; gap: 3rem; padding: 2.5rem; }
+  .hero { grid-template-columns: 1.05fr 1fr; gap: 3.5rem; min-height: calc(100dvh - 8rem); }
+  .split { grid-template-columns: 1fr 1fr; gap: 3.5rem; padding-block: 4rem; }
+  .cover-image img { width: auto; max-width: 100%; max-height: 38rem; }
+  .calls, .sentence { grid-template-columns: 1fr 1.3fr; gap: 3rem; padding: 2.5rem; }
+  .sentence ol { margin-top: -1rem; }
+  .sentence li:first-child { border-top: 0; }
   .who { grid-template-columns: auto 1fr; align-items: center; gap: 2.5rem; }
   .speaking { grid-template-columns: 1fr auto; align-items: start; }
   .speaking .words { min-height: 9rem; }
