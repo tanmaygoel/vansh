@@ -242,6 +242,25 @@ describe.each([
     expect((await db.audio(c.storage_path!))?.byteLength).toBe(8);
   });
 
+  it("gives a yes its meaning back when something else was heard first", async () => {
+    const { session, me } = await begin();
+    const id = await db.markAsked(session, { id: null, text: "?", about: null, key: "k", expects: null });
+    const change = relate(me.id, "bhai", me.id);
+    await db.keepYes(session.id, id, change);
+    expect(await db.questions(session.id)).toMatchObject([{ id, key: "k", on_yes: change }]);
+  });
+
+  it("points a corrected name to the recording it was said in", async () => {
+    const { say, clip, family } = await begin();
+    await say("maa", "Sushila");
+    const c = await clip();
+    const before = await db.tree(family.id);
+    const mother = before.people.find((p) => p.names.latin === "Sushila")!;
+    const plan = applyChanges(before, [{ op: "rename_person", person: mother.id, name: "Sunita", name_latin: "Sunita", evidence: "Sunita" }], [], { clipId: c.id, language: "hi-IN", words: [], newId: randomUUID });
+    await db.commit(c, plan);
+    expect((await db.tree(family.id)).people.find((p) => p.id === mother.id)).toMatchObject({ names: { latin: "Sunita" }, clip_id: c.id, evidence: "Sunita" });
+  });
+
   it("deletes the parts of an answer, but never one that taught the tree something", async () => {
     const { clip, session, say, family } = await begin();
     const other = await begin();

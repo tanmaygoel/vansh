@@ -1,5 +1,6 @@
 import type { Expects } from "@/lib/family/agenda";
 import type { Plan, Question } from "@/lib/family/apply";
+import type { Change } from "@/lib/family/changes";
 import type { ClipText } from "@/lib/family/moments";
 import type { Person, Story, Tree, Word } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
@@ -104,7 +105,10 @@ export interface Store {
   commit(clip: Clip, plan: Plan): Promise<boolean>;
   /** Oldest first. */
   questions(sessionId: string): Promise<AskedQuestion[]>;
-  markAsked(session: Session, question: { id: string | null; text: string; about: string | null; key: string | null; expects: Expects | null }): Promise<void>;
+  /** Returns the id of the question. */
+  markAsked(session: Session, question: { id: string | null; text: string; about: string | null; key: string | null; expects: Expects | null }): Promise<string>;
+  /** Gives a yes its meaning back, after something that did not answer the question. */
+  keepYes(sessionId: string, questionId: string, change: Change): Promise<void>;
   /** Renames the key of a question that got no answer, so that it comes round once more. */
   postpone(sessionId: string, questionId: string): Promise<void>;
   /** Takes back a question that something more urgent has interrupted. It is asked again next. */

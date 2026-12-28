@@ -1,5 +1,5 @@
 import { openFamily, spend } from "@/lib/access";
-import { lastAsked } from "@/lib/family/agenda";
+import { questionFor } from "@/lib/family/agenda";
 import { listenFor } from "@/lib/family/names";
 import { typedIn } from "@/lib/family/pick";
 import { fail, failFrom, isUuid } from "@/lib/http";
@@ -37,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     }
 
     const [{ people }, questions] = await Promise.all([db.tree(family.id), db.questions(session.id)]);
-    const names = listenFor(people, lastAsked(questions));
+    const names = listenFor(people, questionFor(questions, form!.get("question") ?? undefined));
     const heard = await spend(family.id, () => transcribe(audio, session.language, names));
     // Background noise with no words is not worth keeping.
     if (!heard.text) return Response.json({ transcript: "" });

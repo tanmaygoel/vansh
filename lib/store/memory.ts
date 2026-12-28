@@ -175,7 +175,13 @@ export function memoryStore(): Store {
       const asked_at = new Date().toISOString();
       const waiting = list.find((x) => x.id === q.id);
       if (waiting) Object.assign(waiting, { text: q.text, key: q.key, expects: q.expects, asked_at });
-      else list.push({ id: randomUUID(), text: q.text, about: q.about, on_yes: null, key: q.key, expects: q.expects, asked_at });
+      const id = waiting?.id ?? randomUUID();
+      if (!waiting) list.push({ id, text: q.text, about: q.about, on_yes: null, key: q.key, expects: q.expects, asked_at });
+      return id;
+    },
+    async keepYes(sessionId, id, change) {
+      const q = questions.get(sessionId)?.find((x) => x.id === id);
+      if (q) q.on_yes = change;
     },
     async postpone(sessionId, id) {
       const q = questions.get(sessionId)?.find((x) => x.id === id);

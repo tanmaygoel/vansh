@@ -10,3 +10,11 @@ export function saysYes(transcript: string): boolean {
   const words = normalise(transcript).split(" ");
   return words.slice(0, 2).some((w) => YES.has(w)) && !words.slice(0, 6).some((w) => NO.has(w));
 }
+
+const SECOND = set("दूसरी दूसरे दूसरा doosri dusri doosre dusre second");
+
+/** "Sunita is my second wife", said to "is Sunita his second wife?", is a yes without the word. */
+export function saysSecond(transcript: string): boolean {
+  const words = normalise(transcript).split(" ");
+  return words.length <= 10 && words.some((w) => SECOND.has(w)) && !words.some((w) => NO.has(w));
+}

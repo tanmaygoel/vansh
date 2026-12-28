@@ -25,6 +25,8 @@ export interface Plan {
   merge: { gone: string; kept: string }[];
   /** People the speaker said should not be on the tree. */
   forget: string[];
+  /** People whose name was put right. They now point to the recording with the right name. */
+  renamed: string[];
   questions: Question[];
   problems: string[];
 }
@@ -36,6 +38,8 @@ export interface ApplyContext {
   newId: () => string;
   /** Which new names are someone already here. Without it, only equal names match. */
   matches?: Matches;
+  /** What a plain yes to the last question means. It is done first, so that names said with it find their place. */
+  yes?: Change[];
   /** People who have talked here. Their recordings hang on them, so they stay. */
   keep?: Set<string>;
 }
@@ -271,15 +275,27 @@ class Draft {
     const current = this.spouses(a);
     if (current.some((p) => p.id === b)) return;
     const [pa, pb] = [this.get(a), this.get(b)];
-    const existing = current.find((p) => p.is_placeholder) ?? current[0];
+    const known = this.spouses(b).filter((p) => !p.is_placeholder);
+    if (pa.is_placeholder && known[0]) {
+      // "Pushpa is my chachi" when her husband is Vinod: then he is the chacha, unless he already has another place.
+      if (known.length > 1 || this.parents(known[0].id).length || this.isAncestor(a, known[0].id)) {
+        throw new AnotherMarriage({ text: `${nativeName(pb)} ${howRelated(pb)}`, about: b, on_yes: null });
+      }
+      this.sameSlot(a, known[0].id);
+      return;
+    }
+    const existing = current.find((p) => p.is_placeholder) ?? current.find((p) => sharesName(p, pb)) ?? current[0];
+    // The other way round: "Ramesh's wife is Pushpa" when Pushpa is Mohan's wife.
+    if (!again && known.length && !(existing && !existing.is_placeholder && sharesName(existing, pb))) throw new AnotherMarriage(secondMarriage(pb, pa));
     if (existing && (existing.is_placeholder || pb.is_placeholder || sharesName(existing, pb))) {
       this.sameSlot(existing.id, b);
       return;
     }
     if (!again && existing) throw new AnotherMarriage(secondMarriage(pa, pb));
-    // The other way round: "Ramesh's wife is Pushpa" when Pushpa is Mohan's wife.
-    if (!again && !pa.is_placeholder && this.spouses(b).some((p) => !p.is_placeholder)) throw new AnotherMarriage(secondMarriage(pb, pa));
-    this.link("spouse_of", a, b);
+    // After a yes, someone unnamed who was waiting in that place is this person.
+    const unnamed = this.spouses(b).find((p) => p.is_placeholder);
+    if (unnamed) this.sameSlot(unnamed.id, a);
+    else this.link("spouse_of", a, b);
   }
 
   addOrder(older: string, younger: string): void {
@@ -464,6 +480,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
   const stories: Story[] = [];
   const questions: Question[] = [];
   const problems: string[] = [];
+  const renamed = new Set<string>();
   const idOf = (ref: string) => draft.merge.reduce((id, m) => (id === m.gone ? m.kept : id), ids.get(ref) ?? ref);
 
   /** Runs one change on a copy, so a change that has to be asked about leaves nothing behind. */
@@ -482,13 +499,15 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
   /** False when what was said of the new name cannot be true of this person, so it is somebody else with that name. */
   const canBe = (id: string, tempId: string): boolean =>
     changes.every((c) => {
-      if (c.op !== "add_relation" || c.person !== tempId || !draft.tree.people.some((p) => p.id === c.of)) return true;
+      if (c.op !== "add_relation" || c.person !== tempId || !draft.tree.people.some((p) => p.id === idOf(c.of))) return true;
       try {
-        draft.fork(c.evidence).relate(id, c.word, c.of);
+        draft.fork(c.evidence).relate(id, c.word, idOf(c.of));
         return true;
       } catch (e) {
         // Sooner two people with one name than one person married twice, which would have been said.
-        return !(e instanceof Impossible || e instanceof AnotherMarriage);
+        // Someone who stands beside the tree is still waiting for that very answer.
+        const isWaiting = !draft.tree.links.some((l) => l.from_person === id || l.to_person === id);
+        return !(e instanceof Impossible || (e instanceof AnotherMarriage && !isWaiting));
       }
     });
 
@@ -509,12 +528,45 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     p.gender ??= guessed.get(id) ?? null;
   };
 
+  const run = (c: Exclude<Change, { op: "add_person" | "add_story" }>) =>
+    attempt(c.evidence, (d) => {
+      switch (c.op) {
+        case "update_person":
+          if (c.gender) d.setGender(idOf(c.person), c.gender);
+          return setFacts(d, idOf(c.person), c);
+        case "same_person":
+          d.sameSlot(idOf(c.a), idOf(c.b), true);
+          return;
+        case "set_order":
+          return d.addOrder(idOf(c.older), idOf(c.younger));
+        case "add_link":
+          useGuess(d, idOf(c.from));
+          useGuess(d, idOf(c.to));
+          return c.type === "parent_of" ? d.addParent(idOf(c.from), idOf(c.to)) : d.addSpouse(idOf(c.from), idOf(c.to), c.again);
+        case "add_relation":
+          return d.relate(idOf(c.person), c.word, idOf(c.of));
+        case "move_person":
+          return d.move(idOf(c.person), idOf(c.of), c.word);
+        case "remove_person":
+          return d.forgetPerson(idOf(c.person));
+        case "rename_person": {
+          const p = d.get(idOf(c.person));
+          p.names = { latin: fixLatin(c.name, c.name_latin), native: c.name.trim() };
+          p.is_placeholder = false;
+          p.clip_id = ctx.clipId;
+          p.evidence = c.evidence;
+          renamed.add(p.id);
+        }
+      }
+    });
+  for (const c of ctx.yes ?? []) if (c.op !== "add_person" && c.op !== "add_story") run(c);
+
   // People first, so that the order of the list does not matter.
   for (const c of changes) {
     if (c.op !== "add_person") continue;
     attempt(c.evidence, (d) => {
       const names = { latin: fixLatin(c.name, c.name_latin), native: c.name.trim() };
-      const matches = ctx.matches?.get(c.temp_id) ?? [];
+      const matches = (ctx.matches?.get(c.temp_id) ?? []).map((m) => ({ ...m, person: idOf(m.person) }));
       const isSame = (p: Person) =>
         !p.is_placeholder && sharesName(p, { names, nicknames: c.nicknames ?? [] }) && !(c.gender && p.gender && c.gender !== p.gender);
       const same = d.tree.people.filter((p) => (ctx.matches ? matches.some((m) => m.person === p.id && m.same === "yes") : isSame(p)) && canBe(p.id, c.temp_id));
@@ -548,33 +600,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
       });
       continue;
     }
-    attempt(c.evidence, (d) => {
-      switch (c.op) {
-        case "update_person":
-          if (c.gender) d.setGender(idOf(c.person), c.gender);
-          return setFacts(d, idOf(c.person), c);
-        case "same_person":
-          d.sameSlot(idOf(c.a), idOf(c.b), true);
-          return;
-        case "set_order":
-          return d.addOrder(idOf(c.older), idOf(c.younger));
-        case "add_link":
-          useGuess(d, idOf(c.from));
-          useGuess(d, idOf(c.to));
-          return c.type === "parent_of" ? d.addParent(idOf(c.from), idOf(c.to)) : d.addSpouse(idOf(c.from), idOf(c.to), c.again);
-        case "add_relation":
-          return d.relate(idOf(c.person), c.word, idOf(c.of));
-        case "move_person":
-          return d.move(idOf(c.person), idOf(c.of), c.word);
-        case "remove_person":
-          return d.forgetPerson(idOf(c.person));
-        case "rename_person": {
-          const p = d.get(idOf(c.person));
-          p.names = { latin: fixLatin(c.name, c.name_latin), native: c.name.trim() };
-          p.is_placeholder = false;
-        }
-      }
-    });
+    run(c);
   }
 
   for (const id of guessed.keys()) if (draft.tree.people.some((p) => p.id === id)) useGuess(draft, id);
@@ -638,6 +664,7 @@ export function applyChanges(before: Tree, changes: Change[], unsure: Unsure[], 
     },
     merge: draft.merge,
     forget: draft.forget,
+    renamed: [...renamed].filter((id) => present.has(id)),
     questions: once.map((q) => ({ ...q, about: q.about && present.has(q.about) ? q.about : null })),
     problems,
   };

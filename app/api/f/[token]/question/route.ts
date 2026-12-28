@@ -20,8 +20,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   try {
     const family = await openFamily((await params).token);
     if (!family) return fail(404, "This family link does not work.");
-    /** `unanswered`: the last question met silence. `rename`: somebody tapped to correct this person's name. `say`: a line that is not a question. */
-    const body = ((await req.json().catch(() => null)) ?? {}) as { session?: unknown; silent?: unknown; unanswered?: unknown; rename?: unknown; say?: unknown };
+    /** `unanswered`: the last question met silence. `rename`: somebody tapped to correct this person's name. `say`: a line that is not a question. `late`: the last question was never spoken, because the one before was still being answered. */
+    const body = ((await req.json().catch(() => null)) ?? {}) as { session?: unknown; silent?: unknown; unanswered?: unknown; rename?: unknown; say?: unknown; late?: unknown };
     const { session: sessionId, silent } = body;
     const db = store();
     const session = isUuid(sessionId) ? await db.session(family.id, sessionId) : null;
@@ -53,8 +53,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       const step = askName(person, language === "en-IN" ? "en" : "hi");
       const text = language === "en-IN" ? step.text : await inOwnWords(step.text);
       const audio = await sound(text, false);
-      await db.markAsked(session, { id: null, text, about: person.id, key: step.key, expects: step.expects });
-      return Response.json({ text, audio, story: false, about: person.id, expects: step.expects });
+      const id = await db.markAsked(session, { id: null, text, about: person.id, key: step.key, expects: step.expects });
+      return Response.json({ id, text, audio, story: false, about: person.id, expects: step.expects });
+    }
+    if (body.late === true && last?.expects?.kind !== "rename" && last) {
+      await db.reopen(session.id, last.id);
+      if (last.key) {
+        askedKeys.delete(last.key);
+        questions.splice(questions.indexOf(last), 1);
+      } else last.asked_at = null;
     }
     if (body.unanswered === true && last && canWait(last, askedKeys)) {
       await db.postpone(session.id, last.id);
@@ -73,8 +80,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
           : await inOwnWords(unclear.text);
       if (text) {
         const audio = await sound(text, false);
-        await db.markAsked(session, { id: unclear.id, text, about: unclear.about, key: null, expects: null });
-        return Response.json({ text, audio, story: false, about: unclear.about, expects: null });
+        const id = await db.markAsked(session, { id: unclear.id, text, about: unclear.about, key: null, expects: null });
+        return Response.json({ id, text, audio, story: false, about: unclear.about, expects: null });
       }
     }
 
@@ -86,8 +93,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       : await spend(family.id, () => nextQuestion({ language, gaps: [], unclear: step.text, asked: [], opening: false, recent: [] }));
     const text = inWords?.text ?? step.text;
     const audio = await sound(text, step.general);
-    await db.markAsked(session, { id: null, text, about: step.about, key: step.key, expects: step.expects });
-    return Response.json({ text, audio, story: step.part === "details", about: step.about, expects: step.expects });
+    const id = await db.markAsked(session, { id: null, text, about: step.about, key: step.key, expects: step.expects });
+    return Response.json({ id, text, audio, story: step.part === "details", about: step.about, expects: step.expects });
   } catch (e) {
     return failFrom(e);
   }

@@ -1,9 +1,10 @@
 import type { Language } from "@/lib/languages";
 import { correctedWord, hasRelationWord, supportsWord } from "./heard-words";
+import type { Plan } from "./apply";
 import { asksToRemove, type Change } from "./changes";
 import { nameKeys, normalise, quotedIn, sharesName } from "./names";
 import { displayName, nativeName, type Person, type Story, type Tree } from "./types";
-import { RELATION_STEPS, type RelationWord } from "./words";
+import { RELATION_STEPS, type RelationWord, type Step as Move } from "./words";
 
 /** What the answer to a question will be, so that a bare "Kailash" can be placed without anyone guessing. */
 export type Expects =
@@ -167,6 +168,25 @@ function personAt(tree: Tree, of: string, word: RelationWord): Person | undefine
   return at?.is_placeholder ? undefined : at;
 }
 
+/** Everyone with a name whom a relation word can mean, without looking at who is older. */
+function everyoneAt(tree: Tree, of: string, word: RelationWord): Set<string> {
+  const byId = new Map(tree.people.map((p) => [p.id, p]));
+  const parents = (id: string) => tree.links.filter((l) => l.type === "parent_of" && l.to_person === id).map((l) => l.from_person);
+  const children = (id: string) => tree.links.filter((l) => l.type === "parent_of" && l.from_person === id).map((l) => l.to_person);
+  const near = (id: string, { to }: Move): string[] => {
+    if (to === "father" || to === "mother") return parents(id);
+    if (to === "child") return children(id);
+    if (to === "sibling") return parents(id).flatMap(children).filter((x) => x !== id);
+    return tree.links.flatMap((l) => (l.type !== "spouse_of" ? [] : l.from_person === id ? [l.to_person] : l.to_person === id ? [l.from_person] : []));
+  };
+  let at = new Set([of]);
+  for (const step of RELATION_STEPS[word] as Move[]) {
+    const gender = step.to === "father" ? "m" : step.to === "mother" ? "f" : "gender" in step ? step.gender : undefined;
+    at = new Set([...at].flatMap((id) => near(id, step)).filter((id) => !gender || (byId.get(id)?.gender ?? gender) === gender));
+  }
+  return new Set([...at].filter((id) => !byId.get(id)?.is_placeholder));
+}
+
 const phrases = (list: string) => list.split("|").map(normalise);
 const NOT_KNOWN = phrases(
   "पता नहीं|मालूम नहीं|याद नहीं|नहीं पता|नहीं मालूम|नहीं याद|याद नही|पता नही|pata nahi|pata nahin|nahi pata|yaad nahi|yaad nahin|maloom nahi|don't know|do not know|not sure|no idea|don't remember|can't remember|छोड़ो|छोड़िए|अगला सवाल|आगे बढ़ो|आगे बढ़िए|skip|next question|chhodo|agla sawal",
@@ -188,6 +208,10 @@ const NAMES_SOMETHING = new Set(phrases("नाम|naam|name|शायद|shayad
 /** The question that is waiting for an answer. They are asked in a different order from the one they were thought of in. */
 export const lastAsked = <T extends { asked_at: string | null }>(questions: T[]): T | undefined =>
   questions.filter((q) => q.asked_at).toSorted((a, b) => Date.parse(a.asked_at!) - Date.parse(b.asked_at!)).at(-1);
+
+/** The question something was said to. A phone that knows sends its id, or nothing when none was open. Otherwise it is the last one. */
+export const questionFor = <T extends { id: string; asked_at: string | null }>(questions: T[], id: unknown): T | undefined =>
+  id === undefined ? lastAsked(questions) : questions.find((q) => q.id === id && q.asked_at);
 
 /** True for "I don't know" and for "no, nobody", which both mean: ask something else. */
 export function passes(transcript: string): boolean {
@@ -237,9 +261,17 @@ const routeOf = (word: RelationWord): string => RELATION_STEPS[word].map((s) => 
  * False when a question for names was met with something else, such as "my mother is Sushila" when asked for children.
  * That was worth writing down, but the question still has no answer.
  */
-export function hasAnswer(expects: Expects | null, changes: Change[]): boolean {
+export function hasAnswer(expects: Expects | null, changes: Change[], before?: Tree, after?: Pick<Plan, "tree" | "merge">): boolean {
   if (expects?.kind !== "names") return true;
   const { of, m, f } = expects;
+  // "Vinod is my chacha" names a brother of the father, whatever words the question used.
+  if (before && after) {
+    const now = (id: string) => after.merge.reduce((x, { gone, kept }) => (x === gone ? kept : x), id);
+    for (const word of [m, f]) {
+      const known = new Set([...everyoneAt(before, of, word)].map(now));
+      if ([...everyoneAt(after.tree, now(of), word)].some((id) => !known.has(id))) return true;
+    }
+  }
   const wanted = new Set([routeOf(m), routeOf(f)]);
   const parents = wanted.has("father") || wanted.has("mother");
   return changes.some(
@@ -251,10 +283,20 @@ export function hasAnswer(expects: Expects | null, changes: Change[]): boolean {
 }
 
 /** Whatever name answers "what is the right name?" belongs to that person, and to nobody new. */
-function asRename(id: string, changes: Change[], tree: Tree): Change[] {
+function asRename(id: string, changes: Change[], transcript: string, tree: Tree): Change[] {
   const person = tree.people.find((p) => p.id === id);
   if (!person || changes.some((c) => c.op === "rename_person" && c.person === id)) return changes;
-  const said = changes.filter((c) => c.op === "add_person");
+  // "My brother's name is Ramesh" is not the right name of a mother. Without a relation word, none was said.
+  const isElsewhere = (temp: string) =>
+    hasRelationWord(transcript) &&
+    changes.some(
+      (c) =>
+        (c.op === "add_relation" && (c.of === temp || (c.person === temp && !everyoneAt(tree, c.of, c.word).has(id)))) ||
+        (c.op === "add_link" && (c.from === temp || c.to === temp) && !tree.links.some((l) => l.type === c.type && l.from_person === (c.from === temp ? id : c.from) && l.to_person === (c.to === temp ? id : c.to))),
+    );
+  const all = changes.filter((c) => c.op === "add_person");
+  const said = all.filter((c) => !isElsewhere(c.temp_id));
+  if (all.length && !said.length) return changes;
   // "Pushpa नहीं, Pushplata" says the old name too.
   const fresh = said.filter((c) => !sharesName(person, { names: { native: c.name, latin: c.name_latin }, nicknames: [] }));
   const [name, another] = fresh.length ? fresh : said;
@@ -265,7 +307,7 @@ function asRename(id: string, changes: Change[], tree: Tree): Change[] {
 /** Fills in what the question already said, for an answer that is only a name, or only "older". */
 export function answerTo(expects: Expects | null, changes: Change[], transcript: string, tree: Tree): Change[] {
   if (!expects) return changes;
-  if (expects.kind === "rename") return asRename(expects.person, changes, tree);
+  if (expects.kind === "rename") return asRename(expects.person, changes, transcript, tree);
   // Without a relation word no relation was said, whatever the model makes of it. The question gives it instead.
   if (expects.kind === "names" && !hasRelationWord(transcript)) {
     const { of, m, f } = expects;
