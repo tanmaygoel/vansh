@@ -6,7 +6,7 @@ A parent speaks in Hindi, or a mix of Hindi and English. Vansh writes down what 
 
 Built for the Sarvam Year-End Hackathon, December 2026, in the Call Family More track.
 
-**[Open Vansh](https://vansh-orpin.vercel.app)** · [Start your own family](https://vansh-orpin.vercel.app/start), no sign-up · [Read the printed book](https://vansh-orpin.vercel.app/demo/book) · [Watch the demo](https://vansh-orpin.vercel.app/watch) (94 seconds, with sound)
+**[Open Vansh](https://vansh-orpin.vercel.app)** · [Start your own family](https://vansh-orpin.vercel.app/start), no sign-up · [Read the printed book](https://vansh-orpin.vercel.app/demo/book) · [Watch the demo](https://vansh-orpin.vercel.app/watch) (two minutes, with sound)
 
 ![The front page of Vansh: a small tree of the invented Kesari family, with Vansh asking Mohan his father’s name](docs/front-page.png)
 

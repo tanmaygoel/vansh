@@ -13,8 +13,8 @@ export default function Watch() {
         </Link>
       </header>
       <h1>Your parents talk. The family tree draws itself.</h1>
-      <video controls playsInline preload="metadata" poster="/vansh-demo.jpg" src="/vansh-demo.mp4" aria-label="Demo of Vansh, 94 seconds, with sound and English captions" />
-      <p>94 seconds, with sound. {DEMO_FAMILY} is invented, and its voices are made by a computer.</p>
+      <video controls playsInline preload="metadata" poster="/vansh-demo.jpg" src="/vansh-demo.mp4" aria-label="Demo of Vansh, two minutes, with sound and English captions" />
+      <p>Two minutes, with sound. {DEMO_FAMILY} is invented, and its voices are made by a computer.</p>
       <div className="buttons">
         <Link className="button light" href="/start">
           Start your family
