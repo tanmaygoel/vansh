@@ -206,6 +206,9 @@ export function memoryStore(): Store {
     async saveAudio(path, sound) {
       files.set(path, sound);
     },
+    async dropAudio(path) {
+      files.delete(path);
+    },
     async audio(path) {
       return files.get(path) ?? null;
     },

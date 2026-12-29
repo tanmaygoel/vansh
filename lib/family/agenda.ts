@@ -29,6 +29,40 @@ export interface Step {
 
 type Ask = [hi: string, en: string];
 
+/**
+ * The same thing is asked about many people. In the same words each time it sounds like a machine,
+ * so each kind of question goes round a few ways of asking.
+ */
+const WIFE = [
+  (hi: string, en: string): Ask => [`${hi} जी की पत्नी का नाम क्या है?`, `What is the name of ${en}'s wife?`],
+  (hi: string, en: string): Ask => [`और ${hi} जी की पत्नी? उनका नाम बताइए।`, `And ${en}'s wife? What is her name?`],
+  (hi: string, en: string): Ask => [`${hi} जी की शादी किनसे हुई?`, `Who did ${en} marry?`],
+];
+const HUSBAND = [
+  (hi: string, en: string): Ask => [`${hi} जी के पति का नाम क्या है?`, `What is the name of ${en}'s husband?`],
+  (hi: string, en: string): Ask => [`और ${hi} जी के पति? उनका नाम बताइए।`, `And ${en}'s husband? What is his name?`],
+  (hi: string, en: string): Ask => [`${hi} जी की शादी किनसे हुई?`, `Who did ${en} marry?`],
+];
+const CHILDREN = [
+  (hi: string, en: string): Ask => [`${hi} जी के बच्चों के नाम क्या हैं?`, `What are the names of ${en}'s children?`],
+  (hi: string, en: string): Ask => [`और ${hi} जी के बच्चे? उनके नाम बताइए।`, `And ${en}'s children? Tell me their names.`],
+  (hi: string, en: string): Ask => [`${hi} जी के बेटे-बेटियों के नाम बताइए।`, `Tell me the names of ${en}'s sons and daughters.`],
+];
+const ABOUT = [
+  (hi: string, en: string): Ask => [`${hi} जी के बारे में कुछ बताइए। वे कौन से गाँव या शहर से हैं?`, `Tell me about ${en}. Which village or town are they from?`],
+  (hi: string, en: string): Ask => [`${hi} जी के काम-काज के बारे में बताइए।`, `What kind of work has ${en} done?`],
+  (hi: string, en: string): Ask => [`${hi} जी का कोई किस्सा सुनाइए, जो आज भी याद हो।`, `Tell me a story about ${en} that you still remember.`],
+  (hi: string, en: string): Ask => [`घर में ${hi} जी किस बात के लिए जाने जाते हैं?`, `What is ${en} known for in the family?`],
+  (hi: string, en: string): Ask => [`${hi} जी का स्वभाव कैसा है?`, `What kind of person is ${en}?`],
+  (hi: string, en: string): Ask => [`${hi} जी के साथ बिताया कोई दिन याद है? उसके बारे में बताइए।`, `Do you remember a day you spent with ${en}? Tell me about it.`],
+];
+
+/** Hindi says "known for" differently of a woman. */
+const ABOUT_HER = ABOUT.map((ask) => (hi: string, en: string): Ask => {
+  const [inHindi, inEnglish] = ask(hi, en);
+  return [inHindi.replace("जाने जाते हैं", "जानी जाती हैं"), inEnglish];
+});
+
 /** Put before the key of a question that got no answer, so that it is asked once more when the other names are done. */
 export const LATER = "later:";
 
@@ -60,6 +94,11 @@ export function nextStep(tree: Tree, stories: Pick<Story, "people">[], tellerId:
   const steps: Step[] = [];
   const add = (key: string, about: string, ask: Ask, expects: Expects | null, general = true, part: Step["part"] = "tree") =>
     steps.push({ key, about, text: say(ask), expects, general, part });
+  /** The way of asking whose turn it is, counted over what this family was asked, so that asking again gives the same words. */
+  const words = (kind: string, ways: ((hi: string, en: string) => Ask)[], p: Person): Ask => {
+    const before = [...asked].filter((k) => (k.startsWith(LATER) ? k.slice(LATER.length) : k).startsWith(kind)).length;
+    return ways[before % ways.length]!(nativeName(p), displayName(p));
+  };
   const own = (name: string) => `${tellerId}:${name}`;
   const names = (of: string, m: RelationWord, f: RelationWord = m): Expects => ({ kind: "names", of, m, f });
 
@@ -115,13 +154,13 @@ export function nextStep(tree: Tree, stories: Pick<Story, "people">[], tellerId:
     if (p.gender && !isNamed(spouseOf(p.id))) {
       add(
         `spouse:${p.id}`, p.id,
-        [`${nativeName(p)} जी ${isWoman ? "के पति" : "की पत्नी"} का नाम क्या है?`, `What is the name of ${displayName(p)}'s ${isWoman ? "husband" : "wife"}?`],
+        words("spouse:", isWoman ? HUSBAND : WIFE, p),
         names(p.id, isWoman ? "pati" : "patni"),
         false,
       );
     }
     if (spouseOf(p.id) || childrenOf(p.id).length) {
-      add(`children:${p.id}`, p.id, [`${nativeName(p)} जी के बच्चों के नाम क्या हैं?`, `What are the names of ${displayName(p)}'s children?`], names(p.id, "beta", "beti"), false);
+      add(`children:${p.id}`, p.id, words("children:", CHILDREN, p), names(p.id, "beta", "beti"), false);
     }
   }
 
@@ -132,7 +171,7 @@ export function nextStep(tree: Tree, stories: Pick<Story, "people">[], tellerId:
   for (const p of tree.people.filter((x) => !x.is_placeholder && x.id !== tellerId && !told.has(x.id)).toSorted((a, b) => height(b.id) - height(a.id))) {
     add(
       `story:${p.id}`, p.id,
-      [`${nativeName(p)} जी के बारे में कुछ बताइए। कौन सा शहर, क्या काम, कैसा स्वभाव?`, `Tell me about ${displayName(p)}. Which town, what work, what kind of person?`],
+      words("story:", p.gender === "f" ? ABOUT_HER : ABOUT, p),
       null, false, "details",
     );
   }

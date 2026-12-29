@@ -50,6 +50,13 @@ describe("the order of questions", () => {
     expect(steps.length).toBeLessThan(15);
   });
 
+  it("does not ask about one person after another in the same words", () => {
+    const { steps } = talk(teller(), FAMILY);
+    const plain = steps.filter((s) => /^(spouse|story|children):/.test(s.key)).map((s) => s.key.split(":")[0] + s.text.replace(/Kailash|Sushila|Dinesh|Asha|Sunita|Rahul|Priya|Gopal|Ramesh|Kiran|Vinod/g, "X"));
+    expect(plain.length).toBeGreaterThan(10);
+    plain.slice(1).forEach((text, i) => expect(text).not.toBe(plain[i]));
+  });
+
   it("does not ask for a name that is already there", () => {
     const { tree } = apply(teller(), [add("p1", "Kailash"), relate("p1", "pita")]);
     expect(nextStep(tree, [], "me", new Set(), "en")!.text).toBe("What is your mother's name?");

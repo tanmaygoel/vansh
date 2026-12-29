@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { openFamily, spend } from "@/lib/access";
 import { askName, canWait, languageOf, lastAsked, LATER, nextStep } from "@/lib/family/agenda";
 import { forTranslation } from "@/lib/family/moments";
@@ -24,16 +25,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const body = ((await req.json().catch(() => null)) ?? {}) as { session?: unknown; silent?: unknown; unanswered?: unknown; rename?: unknown; say?: unknown; late?: unknown };
     const { session: sessionId, silent } = body;
     const db = store();
-    const session = isUuid(sessionId) ? await db.session(family.id, sessionId) : null;
-    if (!session) return fail(404, "This conversation has ended. Please start again.");
-
-    const [tree, stories, clips, questions, askedKeys] = await Promise.all([
+    if (!isUuid(sessionId)) return fail(404, "This conversation has ended. Please start again.");
+    const [session, tree, stories, clips, questions, askedKeys] = await Promise.all([
+      db.session(family.id, sessionId),
       db.tree(family.id),
       db.stories(family.id),
-      db.recentClips(session.id, 8),
-      db.questions(session.id),
-      db.askedKeys(family.id, session.id),
+      db.recentClips(sessionId, 8),
+      db.questions(sessionId),
+      db.askedKeys(family.id, sessionId),
     ]);
+    if (!session) return fail(404, "This conversation has ended. Please start again.");
     const language = languageOf(session.language, clips);
     // Whoever is typing reads the question.
     const sound = async (text: string, general: boolean) => (silent === true ? null : ((await voiceOf(text, language, family.id, general))?.toString("base64") ?? null));
@@ -85,15 +86,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       }
     }
 
-    const step = nextStep(tree, stories, session.teller_person, askedKeys, language === "en-IN" ? "en" : "hi");
+    const inScript = language === "en-IN" ? "en" : "hi";
+    const step = nextStep(tree, stories, session.teller_person, askedKeys, inScript);
     if (!step) return Response.json({ text: null, audio: null, story: true, expects: null });
     const isWritten = language === "hi-IN" || language === "en-IN";
     const inWords = isWritten
       ? null
       : await spend(family.id, () => nextQuestion({ language, gaps: [], unclear: step.text, asked: [], opening: false, recent: [] }));
     const text = inWords?.text ?? step.text;
-    const audio = await sound(text, step.general);
-    const id = await db.markAsked(session, { id: null, text, about: step.about, key: step.key, expects: step.expects });
+    const [audio, id] = await Promise.all([
+      sound(text, step.general),
+      db.markAsked(session, { id: null, text, about: step.about, key: step.key, expects: step.expects }),
+    ]);
+    // The question after this one is nearly always known already. Its voice is made while this one is being answered.
+    const following = isWritten && silent !== true ? nextStep(tree, stories, session.teller_person, new Set([...askedKeys, step.key]), inScript) : null;
+    if (following) after(() => voiceOf(following.text, language, family.id, following.general).catch(() => null));
     return Response.json({ id, text, audio, story: step.part === "details", about: step.about, expects: step.expects });
   } catch (e) {
     return failFrom(e);

@@ -118,4 +118,5 @@ export interface Store {
   audio(path: string): Promise<ArrayBuffer | null>;
   /** Keeps sound made by Bulbul, so that nothing is paid for twice. */
   saveAudio(path: string, sound: ArrayBuffer): Promise<void>;
+  dropAudio(path: string): Promise<void>;
 }

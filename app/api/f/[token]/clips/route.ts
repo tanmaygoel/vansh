@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { openFamily, spend } from "@/lib/access";
 import { questionFor } from "@/lib/family/agenda";
 import { listenFor } from "@/lib/family/names";
@@ -23,37 +24,47 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     if (audio.size > MAX_BYTES) return fail(413, "That piece of speech is longer than 30 seconds.");
 
     const db = store();
-    const session = await db.session(family.id, sessionId);
+    // Read together, because every trip to the database is a wait for the speaker.
+    const [session, already, { people }, questions] = await Promise.all([db.session(family.id, sessionId), db.clip(family.id, id), db.tree(family.id), db.questions(sessionId)]);
     if (!session) return fail(404, "This conversation has ended. Please start again.");
     // The longer recording is kept first, so the words are never without the voice.
     const parts = form!.getAll("replaces").filter(isUuid).filter((part) => part !== id);
     const dropParts = async () => {
       if (parts.length) await db.dropParts(session.id, parts).catch((e: unknown) => console.error(e instanceof Error ? e.message : "Parts were not deleted"));
     };
-    const already = await db.clip(family.id, id);
     if (already) {
       await dropParts();
       return Response.json({ transcript: already.transcript });
     }
 
-    const [{ people }, questions] = await Promise.all([db.tree(family.id), db.questions(session.id)]);
     const names = listenFor(people, questionFor(questions, form!.get("question") ?? undefined));
+    const path = `${family.id}/${session.id}/${id}.wav`;
+    const start = performance.now();
+    // The recording is put away while it is being read. Its words are written down only once it is safe.
+    const kept = audio.arrayBuffer().then((sound) => db.saveAudio(path, sound));
+    kept.catch(() => {});
     const heard = await spend(family.id, () => transcribe(audio, session.language, names));
+    // How long it took, for finding what makes a speaker wait. Never what was said.
+    console.log(`Heard ${Math.round(audio.size / 3200) / 10} s of sound in ${Math.round(performance.now() - start)} ms`);
     // Background noise with no words is not worth keeping.
-    if (!heard.text) return Response.json({ transcript: "" });
+    if (!heard.text) {
+      after(() => kept.then(() => db.dropAudio(path)).catch((e: unknown) => console.error(e instanceof Error ? e.message : "Noise was not deleted")));
+      return Response.json({ transcript: "" });
+    }
+    await kept;
 
     await db.saveClip(
       {
         id,
         family_id: family.id,
         session_id: session.id,
-        storage_path: `${family.id}/${session.id}/${id}.wav`,
+        storage_path: path,
         transcript: heard.text,
         words: heard.words,
         language: typedIn(heard.text, session.language),
         understood: false,
       },
-      await audio.arrayBuffer(),
+      null,
     );
     await dropParts();
     return Response.json({ transcript: heard.text });

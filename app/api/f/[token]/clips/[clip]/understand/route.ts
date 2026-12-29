@@ -20,16 +20,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const family = await openFamily(token);
     if (!family) return fail(404, "This family link does not work.");
     const db = store();
-    const clip = isUuid(clipId) ? await db.clip(family.id, clipId) : null;
+    const [clip, tree] = await Promise.all([isUuid(clipId) ? db.clip(family.id, clipId) : null, db.tree(family.id)]);
     if (!clip) return fail(404, "That recording was not found.");
-    const session = await db.session(family.id, clip.session_id);
-    if (!session) return fail(404, "This conversation has ended. Please start again.");
-
-    const [tree, clips, questions] = await Promise.all([
-      db.tree(family.id),
-      db.recentClips(session.id, 3),
-      db.questions(session.id),
+    const [session, clips, questions] = await Promise.all([
+      db.session(family.id, clip.session_id),
+      db.recentClips(clip.session_id, 3),
+      db.questions(clip.session_id),
     ]);
+    if (!session) return fail(404, "This conversation has ended. Please start again.");
     if (clip.understood) return Response.json({ tree });
 
     // An answer can arrive after the next question was fetched, and still belongs to the one before.
@@ -51,6 +49,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const { on_yes } = last ?? {};
     const isSecond = on_yes?.op === "add_link" && on_yes.again && [on_yes.from, on_yes.to].includes(session.teller_person) && saysMySecond(clip.transcript);
     const yes = last?.on_yes && (isSecond || saysYes(clip.transcript)) ? [last.on_yes] : [];
+    const start = performance.now();
     const checked = await spend(family.id, () =>
       understand({
         tree,
@@ -62,6 +61,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         expects: last?.expects,
       }),
     );
+    console.log(`Understood in ${Math.round(performance.now() - start)} ms`);
     checked.changes = answerTo(last?.expects ?? null, withCorrection(checked.changes, clip.transcript, tree, session.teller_person), clip.transcript, tree);
     // The model likes to ask again what is asked anyway. Its question is worth a turn only for someone it could not place.
     const isPlaced = (id: string) => checked.changes.some((c) => (c.op === "add_relation" && c.person === id) || (c.op === "add_link" && (c.from === id || c.to === id)));

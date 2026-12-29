@@ -50,8 +50,18 @@ export function postgresStore(query: Query, files: Files): Store {
       );
     },
     async spend(id, { familyCalls, siteCalls }) {
-      if (!(await one(COUNT("$1", "$2"), `family:${id}`, familyCalls))) return "family";
-      if (await one(COUNT("$1", "$2"), "site", siteCalls)) return null;
+      // Both counts in one trip. The site's is touched only when the family has calls left.
+      const used = await one<{ family: number; site: number }>(
+        `with f as (${COUNT("$1", "$2")}),
+              s as (insert into usage (what, count) select 'site', 1 from f
+                    on conflict (day, what) do update set count = usage.count + 1 where usage.count < $3::int returning count)
+         select (select count(*) from f)::int as family, (select count(*) from s)::int as site`,
+        `family:${id}`,
+        familyCalls,
+        siteCalls,
+      );
+      if (!used?.family) return "family";
+      if (used.site) return null;
       await all(`update usage set count = count - 1 where day = ${TODAY} and what = $1`, `family:${id}`);
       return "site";
     },
@@ -250,5 +260,6 @@ export function postgresStore(query: Query, files: Files): Store {
       ),
     audio: (path) => files.get(path),
     saveAudio: (path, sound) => files.put(path, sound),
+    dropAudio: (path) => files.removeAll(path),
   };
 }

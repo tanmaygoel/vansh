@@ -57,11 +57,11 @@ describe("an answer said in two parts", () => {
     expect(read).toHaveLength(1);
   });
 
-  it("waits ten seconds at most, so that a television does not hold up a name", async () => {
+  it("waits four seconds at most, so that a television does not hold up a name", async () => {
     const { sender, talk, read } = rig(() => "सुशीला");
     talk.going = true;
     sender.add(seconds(1), true);
-    await pass(10_500);
+    await pass(4_500);
     expect(read).toHaveLength(0);
     await pass(2_000);
     expect(read).toHaveLength(1);

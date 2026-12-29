@@ -15,7 +15,7 @@ const SHORT_ANSWER = 7 * SAMPLE_RATE;
 /** Sarvam takes at most 30 seconds in one request. */
 const LONGEST = 28 * SAMPLE_RATE;
 /** How long the first part of an answer waits for the rest. */
-const HOLD = 10_000;
+const HOLD = 4_000;
 /** After a tap, the microphone closes by itself: soon after an answer, later when nothing was said, and at last in any case. */
 const TAP_EXTRA = 2_400;
 const TAP_EMPTY = 15_000;
