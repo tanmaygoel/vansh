@@ -181,6 +181,16 @@ export function nextStep(tree: Tree, stories: Pick<Story, "people">[], tellerId:
   return steps.filter((s) => !asked.has(s.key)).toSorted((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
+/** A question for one relative that has not been put to anyone yet. Once all have been, they come round again. */
+export function suggest(tree: Tree, stories: Pick<Story, "people">[], person: string, before: Set<string>, language: "hi" | "en"): Step | null {
+  const passed = new Set<string>();
+  for (let step = nextStep(tree, stories, person, passed, language); step; step = nextStep(tree, stories, person, passed, language)) {
+    if (!before.has(step.text)) return step;
+    passed.add(step.key);
+  }
+  return nextStep(tree, stories, person, new Set(), language);
+}
+
 /** Asks for the right name of someone, when a relative taps "correct the name". */
 export function askName(person: Person, language: "hi" | "en"): Step {
   const text = language === "hi" ? `${nativeName(person)} की जगह सही नाम क्या है?` : `What is the right name, instead of ${displayName(person)}?`;

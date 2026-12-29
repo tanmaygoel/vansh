@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerTo, isBareAnswer, nextStep, onlyCorrects, passes, saysNobody, withCorrection, type Step } from "@/lib/family/agenda";
+import { answerTo, isBareAnswer, nextStep, onlyCorrects, passes, saysNobody, suggest, withCorrection, type Step } from "@/lib/family/agenda";
 import type { Tree } from "@/lib/family/types";
 import { add, apply, check, named, parentsOf, relate, teller } from "./helpers";
 
@@ -175,5 +175,23 @@ describe("not knowing", () => {
     expect(saysNobody("मेरा कोई भाई नहीं है")).toBe(true);
     expect(saysNobody("अरे चाय लाओ")).toBe(false);
     expect(saysNobody("नहीं चाय नहीं चाहिए")).toBe(false);
+  });
+});
+
+describe("a question for one relative", () => {
+  it("is a different one each time", () => {
+    const tree = teller();
+    const before = new Set<string>();
+    for (let i = 0; i < 5; i++) {
+      const step = suggest(tree, [], tree.people[0]!.id, before, "hi")!;
+      expect(before.has(step.text)).toBe(false);
+      before.add(step.text);
+    }
+  });
+  it("starts again when every question has been used", () => {
+    const tree = teller();
+    const before = new Set<string>();
+    for (let step = suggest(tree, [], tree.people[0]!.id, before, "hi")!; !before.has(step.text); step = suggest(tree, [], tree.people[0]!.id, before, "hi")!) before.add(step.text);
+    expect(suggest(tree, [], tree.people[0]!.id, before, "hi")).not.toBeNull();
   });
 });

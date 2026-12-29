@@ -21,6 +21,8 @@ export function AskRelative({ token, people, language }: { token: string; people
   const [state, setState] = useState<"idle" | "thinking" | "making">("idle");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  /** Suggestions already seen for this person. */
+  const [shown, setShown] = useState<string[]>([]);
   const [sent, setSent] = useState<Sent[]>([]);
   const nameOf = (id: string) => {
     const p = people.find((x) => x.id === id);
@@ -40,17 +42,18 @@ export function AskRelative({ token, people, language }: { token: string; people
     setState("idle");
   }
 
-  const suggest = (id: string) =>
+  const suggest = (id: string, seen: string[]) =>
     run("thinking", async () => {
-      const { question: text } = await post<{ question: string }>(`/api/f/${token}/invites/suggestion`, { person: id });
+      const { question: text } = await post<{ question: string }>(`/api/f/${token}/invites/suggestion`, { person: id, shown: seen });
       setQuestion(text);
+      setShown([...seen, text]);
     });
 
   function choose(id: string) {
     setPerson(id);
     setLink("");
     setQuestion("");
-    void suggest(id);
+    void suggest(id, []);
   }
 
   const make = (e: React.FormEvent) => {
@@ -101,7 +104,7 @@ export function AskRelative({ token, people, language }: { token: string; people
           <button className="button" disabled={state !== "idle" || !question.trim()}>
             {state === "making" ? "Making…" : "Make the link"}
           </button>
-          <button type="button" className="button plain" disabled={state !== "idle"} onClick={() => void suggest(person)}>
+          <button type="button" className="button plain" disabled={state !== "idle"} onClick={() => void suggest(person, shown)}>
             Another question
           </button>
         </div>
