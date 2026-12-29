@@ -8,7 +8,9 @@ import { familySource } from "./person-panel";
 import { Talk } from "./talk";
 import { VoiceNote } from "./voice-note";
 import { AskRelative } from "./ask-relative";
+import { forget, remember } from "@/lib/remembered";
 import { DeleteFamily } from "./delete-family";
+import { SaveLink } from "./save-link";
 import { FamilyTree } from "./family-tree";
 
 interface Props {
@@ -48,6 +50,8 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
     };
   }, [token, show]);
 
+  useEffect(() => remember({ token, name }), [token, name]);
+
   // Whoever started the family talks here. Relatives answer from their own links.
   const teller = tree.people.find((p) => !p.is_placeholder);
 
@@ -82,7 +86,8 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
         {teller && <Talk token={token} first={teller} language={language} tree={tree} onTree={show} onLive={setLive} />}
         {!live && tree.people.length > 1 && (
           <div className="more">
-            <details>
+            <SaveLink token={token} name={name} />
+            <details id="ask">
               <summary>Ask a relative</summary>
               <AskRelative token={token} people={named} language={language} />
             </details>
@@ -100,7 +105,7 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
       <div className="leaf" id="family">
         <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} list quiet={live} source={live ? undefined : source} onTree={show} startIn={language} />
       </div>
-      {!live && <DeleteFamily token={token} name={name} onDeleted={() => setDeleted(true)} />}
+      {!live && <DeleteFamily token={token} name={name} onDeleted={() => (forget(token), setDeleted(true))} />}
     </main>
   );
 }

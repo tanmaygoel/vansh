@@ -75,6 +75,8 @@ export function TypeAnswer({ token, person, chosen, language, tree, first = "", 
   /** Kept until the answer is saved, so that trying again does not save it twice. */
   const id = useRef("");
 
+  const top = useRef<HTMLDivElement>(null);
+
   const teller = chosen ? person.id : undefined;
   const open = useCallback(() => {
     session.current ??= post<{ id: string }>(`${api}/sessions`, { teller, language, consent: true }).then((s) => s.id);
@@ -140,9 +142,12 @@ export function TypeAnswer({ token, person, chosen, language, tree, first = "", 
     void run("adding", async () => {
       await save({ of, word, name }, true);
       setNote(t.added(name.trim()));
+      // The next question is a screen above the picker on a phone, so both it and the note are brought back into view.
+      setAdds(false);
       setName("");
       setWord(undefined);
       await ask().catch(() => {});
+      top.current?.scrollIntoView({ block: "start" });
     });
   };
 
@@ -166,7 +171,7 @@ export function TypeAnswer({ token, person, chosen, language, tree, first = "", 
   );
 
   return (
-    <div className="typing">
+    <div className="typing" ref={top}>
       <p className="question" lang={language} aria-live="polite">
         {question || "…"}
       </p>

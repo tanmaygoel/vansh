@@ -80,7 +80,7 @@ input, select, textarea {
   border: 1.5px solid var(--line);
   border-radius: .6rem;
   background: var(--card);
-  color: inherit;
+  color: var(--ink);
   font: 400 1.125rem var(--sans);
 }
 .check { display: flex; gap: .75rem; align-items: start; font-weight: 400; }
@@ -275,6 +275,7 @@ input, select, textarea {
 .more details { border-top: 1px solid var(--edge); }
 .more summary { min-height: 3rem; padding: .6rem 0; font-weight: 600; cursor: pointer; }
 .more form { padding-bottom: 1.5rem; }
+.typing, #ask { scroll-margin-top: 1.5rem; }
 .typing { display: grid; gap: 1.5rem; max-width: 36rem; }
 .typing h3 { font-size: 1.15rem; }
 .pick { padding-top: 1.25rem; border-top: 1px solid var(--edge); }
@@ -288,6 +289,15 @@ input, select, textarea {
 .picks label:has(:checked) { border-color: var(--madder); background: var(--madder); color: #fff; }
 .picks label:has(:checked) span { color: inherit; }
 .picks label:has(:focus-visible) { outline: 3px solid var(--indigo); outline-offset: 2px; }
+.two { grid-template-columns: 1fr 1fr; }
+.save, .ended { display: grid; gap: .75rem; padding-bottom: 1rem; }
+.ended { border-bottom: 1px solid var(--edge); }
+.ended h2 { font-size: 1.5rem; }
+.opened { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.opened li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.opened .link { min-height: 2.75rem; padding: 0 .5rem; border: 0; background: none; color: var(--madder-dark); font: 600 1rem var(--sans); }
+.gender { margin: 0; padding: 0; border: 0; min-width: 0; }
+.gender legend { padding: 0 0 .3rem; font-weight: 600; }
 .instead { display: grid; gap: .4rem; }
 .delete { justify-self: start; max-width: 36rem; padding: .25rem 1.1rem; background: var(--paper); border-radius: .25rem; }
 .delete summary { min-height: 3rem; padding: .6rem 0; font-weight: 600; cursor: pointer; }

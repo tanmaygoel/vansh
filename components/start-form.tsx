@@ -30,16 +30,19 @@ export function StartForm() {
         Who will talk first?
         <input name="teller" required maxLength={60} autoComplete="off" />
       </label>
-      <label>
-        They are a
-        <select name="gender" required defaultValue="">
-          <option value="" disabled>
-            Choose
-          </option>
-          <option value="m">Man</option>
-          <option value="f">Woman</option>
-        </select>
-      </label>
+      <fieldset className="gender">
+        <legend>They are a</legend>
+        <div className="picks two">
+          <label>
+            <input type="radio" name="gender" value="f" required />
+            <b>Woman</b>
+          </label>
+          <label>
+            <input type="radio" name="gender" value="m" required />
+            <b>Man</b>
+          </label>
+        </div>
+      </fieldset>
       <label>
         Language they will speak
         <select name="language" defaultValue="hi-IN">
