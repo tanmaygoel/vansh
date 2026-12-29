@@ -420,3 +420,8 @@ input, select, textarea {
   .speaking { grid-template-columns: 1fr auto; align-items: start; }
   .speaking .words { min-height: 9rem; }
 }
+
+/* The demo video, on a page of its own */
+.watch { display: grid; gap: 1.25rem; align-content: start; color: var(--cream); }
+.watch h1, .watch p { margin: 0; }
+.watch video { display: block; width: 100%; max-height: 72vh; aspect-ratio: 16 / 9; background: var(--cloth); border: 1.5px solid var(--cream); border-radius: 6px; }
