@@ -27,6 +27,8 @@ const TAP_WAIT = 6_000;
 interface Piece {
   id: string;
   samples: Float32Array;
+  /** How loud it was at its loudest. */
+  peak: number;
   heard: boolean;
   text: string;
   /** The same answer may go on after a pause. */
@@ -50,6 +52,7 @@ export interface Heard {
   added: string[];
   /** People whose name was put right by it. */
   renamed: string[];
+  peak: number;
 }
 /** Whose turn it is, so that nobody has to guess whether to speak or to wait. */
 export type Phase = "vansh" | "yours" | "hearing" | "working" | "closed";
@@ -102,8 +105,8 @@ export class Sender {
   }
 
   /** With `goesOn`, what is said straight after it becomes part of the same recording. */
-  add(samples: Float32Array, goesOn = false, question?: string | null): void {
-    this.queue.push(newPiece(samples, goesOn, question));
+  add(samples: Float32Array, goesOn = false, question?: string | null, peak = 0): void {
+    this.queue.push(newPiece(samples, goesOn, question, peak));
     this.report();
     void this.send();
   }
@@ -124,7 +127,7 @@ export class Sender {
     const samples = new Float32Array(piece.samples.length + rest.samples.length);
     samples.set(piece.samples);
     samples.set(rest.samples, piece.samples.length);
-    this.queue.splice(0, 2, { ...newPiece(samples, rest.goesOn, piece.question), first: piece });
+    this.queue.splice(0, 2, { ...newPiece(samples, rest.goesOn, piece.question, Math.max(piece.peak, rest.peak)), first: piece });
     this.report();
     return true;
   }
@@ -161,7 +164,7 @@ export class Sender {
         piece.goesOn = false;
         const { tree, heard = "learned", added = [], renamed = [] } = await post<{ tree: Tree; heard?: Heard["result"]; added?: string[]; renamed?: string[] }>(`${this.api}/clips/${piece.id}/understand`, { question: piece.question });
         this.on.tree(tree);
-        this.on.heard({ id: piece.id, text: piece.text, question: piece.question, result: heard, added, renamed });
+        this.on.heard({ id: piece.id, text: piece.text, question: piece.question, result: heard, added, renamed, peak: piece.peak });
         this.queue.shift();
         failures = 0;
         this.report();
@@ -190,8 +193,8 @@ export class Sender {
   }
 }
 
-function newPiece(samples: Float32Array, goesOn: boolean, question?: string | null): Piece {
-  return { id: crypto.randomUUID(), samples, heard: false, text: "", goesOn: goesOn && samples.length < SHORT_ANSWER, question, first: null };
+function newPiece(samples: Float32Array, goesOn: boolean, question: string | null | undefined, peak: number): Piece {
+  return { id: crypto.randomUUID(), samples, peak, heard: false, text: "", goesOn: goesOn && samples.length < SHORT_ANSWER, question, first: null };
 }
 
 const openMic = () =>
@@ -257,7 +260,7 @@ export class Conversation {
   private sound: AudioBufferSourceNode | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   readonly sender: Sender;
-  private readonly cutter = new Segmenter((samples) => this.sender.add(samples, !this.muted, this.answering));
+  private readonly cutter = new Segmenter((samples, peak) => this.sender.add(samples, !this.muted, this.answering, peak));
 
   constructor(
     private readonly api: string,
@@ -269,6 +272,7 @@ export class Conversation {
         const isLate = this.isLate(heard.question);
         if (heard.result === "learned" || heard.result === "passed") {
           this.answered = true;
+          this.cutter.understood(heard.peak);
           this.tapBy = null;
           this.leaving = false;
           // It belongs to the question before. The new one was not spoken, so it is asked afresh, unless this answered it too.
@@ -291,7 +295,7 @@ export class Conversation {
         on.line(line);
       },
       finished: (message) => this.finish(message),
-    }, () => !this.stopped && (this.cutter.speaking || this.open));
+    }, () => !this.stopped && (this.cutter.isNear || this.open));
   }
 
   async start(teller: string | undefined, language: Language): Promise<void> {
@@ -309,7 +313,7 @@ export class Conversation {
       // A piece can end inside this push, so what it answers is settled before.
       if (!wasSpeaking) this.answering = this.question;
       this.cutter.push(samples);
-      if (this.cutter.speaking) this.lastSound = Date.now();
+      if (this.cutter.isNear) this.lastSound = Date.now();
       this.show();
     };
     this.source = this.context.createMediaStreamSource(this.stream);
@@ -320,11 +324,11 @@ export class Conversation {
     if (this.stopped) return;
     this.timer = setInterval(() => {
       this.closeTap();
-      const isStill = !this.cutter.speaking && !this.open && !this.asking && this.sender.isIdle;
+      const isStill = !this.cutter.isNear && !this.open && !this.asking && this.sender.isIdle;
       if (this.tapBy && !this.asking && (Date.now() > this.tapBy || isStill)) this.startTap();
       else if (this.tell && isStill) this.tellTap();
       else if (this.leaving && isStill) this.turnTo({ unanswered: true });
-      const quiet = !this.cutter.speaking && (this.hurry || Date.now() - this.lastSound > this.pause);
+      const quiet = !this.cutter.isNear && (this.hurry || Date.now() - this.lastSound > this.pause);
       if (this.sender.isIdle) {
         this.hurry &&= this.answered;
         this.settling = false;
@@ -367,7 +371,7 @@ export class Conversation {
 
   /** While a question is open and nobody speaks: says it once more, and later asks something else. */
   private wait(): void {
-    if (!this.isOpen || this.muted || this.asking || this.playing || this.open || this.answered || this.cutter.speaking || !this.sender.isIdle || document.hidden) return;
+    if (!this.isOpen || this.muted || this.asking || this.playing || this.open || this.answered || this.cutter.isNear || !this.sender.isIdle || document.hidden) return;
     // Measured from the last words, so that a horn every few seconds does not hold up the question for ever.
     const quiet = Date.now() - Math.max(this.since, this.lastWords);
     if (this.remind && quiet > THINKING_TIME) return void this.repeat();
@@ -394,7 +398,7 @@ export class Conversation {
   }
 
   private startTap(): void {
-    if (this.cutter.speaking && !this.isNoise) {
+    if (this.cutter.isNear && !this.isNoise) {
       // They are in the middle of an answer. It goes on as if they had tapped.
       this.tapBy = null;
       this.byTap = this.open = true;
@@ -420,7 +424,7 @@ export class Conversation {
     if (!this.open) return;
     const [now, isStory] = [Date.now(), this.pause === STORY_TIME];
     const hasSpoken = this.lastSound > this.openedAt;
-    const quiet = this.cutter.speaking ? 0 : now - Math.max(this.lastSound, this.openedAt);
+    const quiet = this.cutter.isNear ? 0 : now - Math.max(this.lastSound, this.openedAt);
     if (quiet > (hasSpoken ? this.pause + TAP_EXTRA : TAP_EMPTY) || now - this.openedAt > (isStory ? TAP_LONGEST_STORY : TAP_LONGEST)) this.done();
   }
 
@@ -435,7 +439,7 @@ export class Conversation {
     this.asking = true;
     try {
       const sound = await what();
-      if (sound && !this.stopped && !this.muted && !this.cutter.speaking && !this.open) await this.play(sound);
+      if (sound && !this.stopped && !this.muted && !this.cutter.isNear && !this.open) await this.play(sound);
     } catch {
       // The same words are on the screen.
     } finally {
@@ -456,7 +460,7 @@ export class Conversation {
   private show(): void {
     let now: Phase = "yours";
     if (this.playing) now = "vansh";
-    else if (this.cutter.speaking || this.open) now = "hearing";
+    else if (this.cutter.isNear || this.open) now = "hearing";
     // The next question is on its way, unless this is a story, which may well go on.
     else if (this.asking || !this.sender.isIdle || (this.answered && !this.muted && this.pause === THINKING_TIME)) now = "working";
     else if (this.byTap) now = "closed";
@@ -579,7 +583,7 @@ export class Conversation {
       }
       this.spoken = await this.decode(q.audio);
       // If they have gone on talking, show the question but do not talk over them. It is spoken once that is understood.
-      if (this.cutter.speaking || this.answered || !this.sender.isIdle) this.remind = true;
+      if (this.cutter.isNear || this.answered || !this.sender.isIdle) this.remind = true;
       else await this.play(this.spoken);
     } catch (e) {
       if (e instanceof Finished) return this.finish(e.message);

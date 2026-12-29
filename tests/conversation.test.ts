@@ -56,9 +56,9 @@ async function rig({ said = [], results = [], byTap = false }: { said?: string[]
   const talk = new Conversation("/api/f/x", { line() {}, heard() {}, tree() {}, unsent() {}, finished() {}, question() {}, phase() {}, byTap: seen.byTap });
   if (byTap) talk.tapToTalk(true);
   /** Lets time pass while the room is loud or quiet. */
-  const room = async (seconds: number, loud = false) => {
+  const room = async (seconds: number, loud: boolean | number = false) => {
     for (let t = 0; t < seconds * 10; t++) {
-      mic?.port.onmessage({ data: new Float32Array(SAMPLE_RATE / 10).map((_, i) => (loud ? 0.2 * Math.sin(i) : 0)) });
+      mic?.port.onmessage({ data: new Float32Array(SAMPLE_RATE / 10).map((_, i) => Number(loud && (loud === true ? 0.2 : loud)) * Math.sin(i)) });
       await vi.advanceTimersByTimeAsync(100);
     }
   };
@@ -81,6 +81,22 @@ describe("a whole conversation", () => {
     expect(read).toEqual(["q1"]);
     expect(questions).toHaveLength(2);
     expect(seen.spoken).toBe(2);
+  });
+
+  it("asks the next question although a television goes on talking", async () => {
+    const { room, questions, seen } = await rig({ said: ["कैलाश"], results: ["learned", "nothing", "nothing"] });
+    await room(2, true);
+    await room(14, 0.04);
+    expect(questions.length).toBeGreaterThanOrEqual(2);
+    expect(seen.spoken).toBeGreaterThanOrEqual(2);
+  });
+
+  it("still waits for the person who answers, when they speak more softly than before", async () => {
+    const { room, seen } = await rig({ said: ["रमेश", "और दिनेश"] });
+    await room(1, true);
+    await room(2.4);
+    await room(6, 0.09);
+    expect(seen.spoken).toBe(1);
   });
 
   it("does not take the end of one answer for the answer to a question nobody has heard", async () => {

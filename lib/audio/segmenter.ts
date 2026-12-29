@@ -24,6 +24,11 @@ const ROOM_SHARE = 0.3;
 /** How much of the speaker's loudness is remembered from one 20 ms to the next while nobody speaks: half is gone in 5 seconds, so a softer relative can take over. */
 const FORGET = 0.5 ** (1 / ms(5_000));
 
+/** A sound is compared with whoever answers only after this long, because a voice starts softly. */
+const JUDGE_AFTER = ms(800);
+/** Below this share of their loudness it is somebody, or something, further from the phone. */
+const FAR_SHARE = 0.35;
+
 const loudness = (f: Float32Array) => Math.sqrt(f.reduce((sum, x) => sum + x * x, 0) / f.length);
 
 /** Cuts a live stream of sound into pieces of speech at natural pauses. */
@@ -40,9 +45,23 @@ export class Segmenter {
   /** Loudness over about 100 ms, and the most it has been: how loud the speaker is. */
   private level = 0;
   private voice = 0;
+  /** The most this piece has been. */
+  private peak = 0;
+  /** How loud the person who answers is, once that is known. */
+  private answerer = 0;
   speaking = false;
 
-  constructor(private readonly onPiece: (samples: Float32Array) => void) {}
+  constructor(private readonly onPiece: (samples: Float32Array, peak: number) => void) {}
+
+  /** Someone is speaking, and is not far softer than the person who answers. A television is still recorded, but nobody waits for it. */
+  get isNear(): boolean {
+    return this.speaking && (this.frames.length < JUDGE_AFTER || this.peak >= this.answerer * FAR_SHARE);
+  }
+
+  /** An answer this loud was understood. A softer relative can take over after a few answers. */
+  understood(peak: number): void {
+    this.answerer = Math.max(peak, this.answerer * 0.7);
+  }
 
   push(samples: Float32Array): void {
     const all = new Float32Array(this.rest.length + samples.length);
@@ -64,7 +83,7 @@ export class Segmenter {
     this.rest = new Float32Array(0);
     this.frames = [];
     this.lead = [];
-    this.loud = this.quiet = this.silent = this.spoken = 0;
+    this.loud = this.quiet = this.silent = this.spoken = this.peak = 0;
     this.speaking = false;
   }
 
@@ -92,6 +111,7 @@ export class Segmenter {
     }
 
     this.frames.push(f);
+    this.peak = Math.max(this.peak, this.level);
     if (isSpeech) {
       this.spoken++;
       this.quiet = 0;
@@ -107,10 +127,11 @@ export class Segmenter {
     const extra = Math.max(0, this.silent - KEEP_AFTER);
     const kept = extra ? this.frames.slice(0, -extra) : this.frames;
     const enough = this.spoken >= MIN_SPEECH;
+    const peak = this.peak;
     this.reset();
     if (!enough) return;
     const out = new Float32Array(kept.length * FRAME);
     kept.forEach((f, i) => out.set(f, i * FRAME));
-    this.onPiece(out);
+    this.onPiece(out, peak);
   }
 }
