@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { LATER } from "@/lib/family/agenda";
 import type { Story, Tree } from "@/lib/family/types";
 import type { AskedQuestion, Clip, Family, Invite, Session, Store } from "./types";
 
@@ -141,6 +142,14 @@ export function memoryStore(): Store {
       if (clip.storage_path && audio) files.set(clip.storage_path, audio);
       clips.set(clip.id, structuredClone(clip));
     },
+    async dropParts(sessionId, ids) {
+      for (const id of ids) {
+        const c = clips.get(id);
+        if (c?.session_id !== sessionId || c.understood) continue;
+        clips.delete(id);
+        if (c.storage_path) files.delete(c.storage_path);
+      }
+    },
     async commit(clip, plan) {
       const saved = clips.get(clip.id);
       if (!saved || saved.understood) return false;
@@ -166,7 +175,23 @@ export function memoryStore(): Store {
       const asked_at = new Date().toISOString();
       const waiting = list.find((x) => x.id === q.id);
       if (waiting) Object.assign(waiting, { text: q.text, key: q.key, expects: q.expects, asked_at });
-      else list.push({ id: randomUUID(), text: q.text, about: q.about, on_yes: null, key: q.key, expects: q.expects, asked_at });
+      const id = waiting?.id ?? randomUUID();
+      if (!waiting) list.push({ id, text: q.text, about: q.about, on_yes: null, key: q.key, expects: q.expects, asked_at });
+      return id;
+    },
+    async keepYes(sessionId, id, change) {
+      const q = questions.get(sessionId)?.find((x) => x.id === id);
+      if (q) q.on_yes = change;
+    },
+    async postpone(sessionId, id) {
+      const q = questions.get(sessionId)?.find((x) => x.id === id);
+      if (q?.key) q.key = LATER + q.key;
+    },
+    async reopen(sessionId, id) {
+      const list = questions.get(sessionId) ?? [];
+      const q = list.find((x) => x.id === id);
+      if (q?.key) list.splice(list.indexOf(q), 1);
+      else if (q) q.asked_at = null;
     },
     async askedKeys(familyId, sessionId) {
       const own = [...questions].filter(([id]) => sessions.get(id)?.family_id === familyId);

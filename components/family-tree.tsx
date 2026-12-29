@@ -6,6 +6,7 @@ import { displayName, type Tree } from "@/lib/family/types";
 import { LANGUAGES, type Language } from "@/lib/languages";
 import { PersonPanel, type StorySource } from "./person-panel";
 import { Tick } from "./check-person";
+import { Register } from "./register";
 import { TreeView, type Label } from "./tree-view";
 
 const guessed = (r: Relation, text: string) => (r.certain || / (ya|or|या|किंवा|કે|ਜਾਂ|বা) /.test(text) ? text : `${text} ?`);
@@ -56,13 +57,18 @@ interface Props {
   source?: StorySource;
   /** People being named in a recording that plays outside the tree. */
   named?: Set<string>;
+  /** On a phone the family starts as a list, which never has to be scrolled sideways. */
+  list?: boolean;
+  /** Leaves out the choices, while somebody is talking. */
+  quiet?: boolean;
   /** Called when a relative has corrected something. */
   onTree?: (tree: Tree) => void;
 }
 
-export function FamilyTree({ tree, rootId, fresh, startIn, source, named: heard, onTree }: Props) {
+export function FamilyTree({ tree, rootId, fresh, startIn, source, named: heard, list = false, quiet = false, onTree }: Props) {
   const [chosen, setChosen] = useState<string>();
   const [shown, setShown] = useState<Shown>(() => keys.find((key) => SHOWN[key].language === startIn) ?? "hindi");
+  const [asList, setAsList] = useState<boolean>();
   const named = tree.people.filter((p) => !p.is_placeholder);
   const viewerId = named.some((p) => p.id === chosen) ? chosen : rootId;
 
@@ -76,20 +82,20 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, named: heard,
   /** Scrolls so that a person can be seen beside the open panel, or above it on a phone. */
   const bring = useCallback((id: string | undefined, always: boolean) => {
     const [scroller, node] = [box.current?.querySelector(".tree"), id && box.current?.querySelector(`[data-id="${id}"]`)];
-    if (!scroller || !node) return;
-    const [outer, inner] = [scroller.getBoundingClientRect(), node.getBoundingClientRect()];
+    if (!node) return;
+    const [outer, inner] = [(scroller ?? box.current!).getBoundingClientRect(), node.getBoundingClientRect()];
     const panel = box.current?.querySelector(".panel")?.getBoundingClientRect();
     const isBeside = !!panel && panel.left > 0;
     const right = isBeside ? Math.min(outer.right, panel.left) : outer.right;
     const bottom = panel && !isBeside ? panel.top : window.innerHeight;
     const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    if (always || inner.left < outer.left || inner.right > right) {
+    if (scroller && (always || inner.left < outer.left || inner.right > right)) {
       scroller.scrollBy({ left: inner.left + inner.width / 2 - (outer.left + right) / 2, behavior });
     }
     if (panel && (inner.top < 0 || inner.bottom > bottom)) window.scrollBy({ top: inner.top + inner.height / 2 - bottom / 2, behavior });
   }, []);
   // On a phone the tree is wider than the screen, so it starts at the person whose side it is, and follows who is named.
-  useEffect(() => bring(viewerId, true), [bring, viewerId, wide]);
+  useEffect(() => bring(viewerId, true), [bring, viewerId, wide, asList]);
   useEffect(() => bring(openId, false), [bring, openId]);
   useEffect(() => bring([...lit][0], false), [bring, lit]);
 
@@ -101,7 +107,7 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, named: heard,
 
   return (
     <div className={open ? "family-tree opened" : "family-tree"} ref={box}>
-      {named.length > 1 && !heard && (
+      {named.length > 1 && !heard && !quiet && (
         <div className="controls">
           <div className="seen-by">
             <label>
@@ -125,6 +131,15 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, named: heard,
               </select>
             </label>
           </div>
+          {list && (
+            <div className="tabs" role="group" aria-label="Show the family as">
+              {[true, false].map((isList) => (
+                <button key={String(isList)} type="button" aria-pressed={(asList ?? !wide) === isList} onClick={() => setAsList(isList)}>
+                  {isList ? "List" : "Tree"}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="checked soft">
             <Tick /> Checked by the family: {named.filter((p) => p.confirmed).length} of {named.length}. The rest is what the AI heard.
           </p>
@@ -133,18 +148,22 @@ export function FamilyTree({ tree, rootId, fresh, startIn, source, named: heard,
       {/* The page is made before the screen is known, so it holds both shapes and the stylesheet shows one. */}
       {(wide === undefined ? [true, false] : [wide]).map((across) => (
         <div key={String(across)} className={wide === undefined ? (across ? "only-wide" : "only-narrow") : undefined}>
-          <TreeView
-            tree={tree}
-            rootId={rootId}
-            fresh={fresh}
-            labels={labels}
-            viewerId={viewerId}
-            lit={lit}
-            openId={openId}
-            onOpen={source && setOpenId}
-            across={across}
-            latin={LATIN.includes(shown)}
-          />
+          {list && (asList ?? !across) ? (
+            <Register tree={tree} rootId={rootId} viewerId={viewerId} fresh={fresh} labels={labels} openId={openId} onOpen={source && setOpenId} latin={LATIN.includes(shown)} />
+          ) : (
+            <TreeView
+              tree={tree}
+              rootId={rootId}
+              fresh={fresh}
+              labels={labels}
+              viewerId={viewerId}
+              lit={lit}
+              openId={openId}
+              onOpen={source && setOpenId}
+              across={across}
+              latin={LATIN.includes(shown)}
+            />
+          )}
         </div>
       ))}
       {open && source && (

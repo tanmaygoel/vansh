@@ -21,6 +21,7 @@ interface Props {
 export function FamilyRoom({ token, name, language, initialTree }: Props) {
   const [tree, setTree] = useState(initialTree);
   const [deleted, setDeleted] = useState(false);
+  const [live, setLive] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const known = useRef(new Set(initialTree.people.map((p) => p.id)));
 
@@ -69,15 +70,17 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
 
   return (
     <main className="page">
-      <header className="top">
-        <span className="brand">
-          वंश <b>Vansh</b>
-        </span>
-        <h1>{name}</h1>
-      </header>
-      <div className="leaf desk">
-        {teller && <Talk token={token} first={teller} language={language} tree={tree} onTree={show} />}
-        {tree.people.length > 1 && (
+      {!live && (
+        <header className="top">
+          <span className="brand">
+            वंश <b>Vansh</b>
+          </span>
+          <h1>{name}</h1>
+        </header>
+      )}
+      <div className={live ? undefined : "leaf desk"}>
+        {teller && <Talk token={token} first={teller} language={language} tree={tree} onTree={show} onLive={setLive} />}
+        {!live && tree.people.length > 1 && (
           <div className="more">
             <details>
               <summary>Ask a relative</summary>
@@ -94,10 +97,10 @@ export function FamilyRoom({ token, name, language, initialTree }: Props) {
           </div>
         )}
       </div>
-      <div className="leaf">
-        <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} source={source} onTree={show} startIn={language} />
+      <div className="leaf" id="family">
+        <FamilyTree tree={tree} rootId={teller?.id} fresh={fresh} list quiet={live} source={live ? undefined : source} onTree={show} startIn={language} />
       </div>
-      <DeleteFamily token={token} name={name} onDeleted={() => setDeleted(true)} />
+      {!live && <DeleteFamily token={token} name={name} onDeleted={() => setDeleted(true)} />}
     </main>
   );
 }

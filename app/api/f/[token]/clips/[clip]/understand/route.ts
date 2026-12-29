@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { openFamily, spend } from "@/lib/access";
-import { answerTo, onlyCorrects, passes, saysNobody, withCorrection } from "@/lib/family/agenda";
+import { answerTo, canWait, hasAnswer, lastAsked, onlyCorrects, passes, questionFor, saysNobody, withCorrection } from "@/lib/family/agenda";
 import { applyChanges } from "@/lib/family/apply";
 import { matchPeople } from "@/lib/family/match";
 import { inBothScripts } from "@/lib/family/scripts";
 import { understand } from "@/lib/family/understand";
-import { saysYes } from "@/lib/family/yes";
+import { saysMySecond, saysNo, saysYes } from "@/lib/family/yes";
 import { fail, failFrom, isUuid } from "@/lib/http";
 import { probabilities } from "@/lib/sarvam/prism";
 import { showTree } from "@/lib/show-tree";
@@ -14,7 +14,7 @@ import { store } from "@/lib/store";
 export const maxDuration = 60;
 
 /** Steps 2 to 4: find people and relations in what was said, check them, and add them to the tree. */
-export async function POST(_: Request, { params }: { params: Promise<{ token: string; clip: string }> }) {
+export async function POST(req: Request, { params }: { params: Promise<{ token: string; clip: string }> }) {
   try {
     const { token, clip: clipId } = await params;
     const family = await openFamily(token);
@@ -32,13 +32,25 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
     ]);
     if (clip.understood) return Response.json({ tree });
 
-    // Questions are asked in a different order from the one they were thought of in.
-    const last = questions.filter((q) => q.asked_at).toSorted((a, b) => Date.parse(a.asked_at!) - Date.parse(b.asked_at!)).at(-1);
-    if (!last?.on_yes && passes(clip.transcript)) {
+    // An answer can arrive after the next question was fetched, and still belongs to the one before.
+    const { question } = ((await req.json().catch(() => null)) ?? {}) as { question?: unknown };
+    const last = questionFor(questions, question);
+    /** Saving takes away what a yes means. It is given back when the open question still has no answer. */
+    const keepYes = async (isUnanswered: boolean) => {
+      if (!questions.some((q) => q.on_yes)) return;
+      // Read again, because the next question may have been asked meanwhile.
+      const open = lastAsked(await db.questions(session.id));
+      const change = questions.find((q) => q.id === open?.id)?.on_yes;
+      if (open && change && (isUnanswered || open.id !== last?.id)) await db.keepYes(session.id, open.id, change);
+    };
+    if (passes(clip.transcript)) {
       await db.commit(clip, applyChanges(tree, [], [], { clipId: clip.id, language: clip.language, words: clip.words, newId: randomUUID }));
+      await keepYes(false);
       return Response.json({ tree, heard: "passed", added: [] });
     }
-    const answer = last?.on_yes && saysYes(clip.transcript) ? [last.on_yes] : [];
+    const { on_yes } = last ?? {};
+    const isSecond = on_yes?.op === "add_link" && on_yes.again && [on_yes.from, on_yes.to].includes(session.teller_person) && saysMySecond(clip.transcript);
+    const yes = last?.on_yes && (isSecond || saysYes(clip.transcript)) ? [last.on_yes] : [];
     const checked = await spend(family.id, () =>
       understand({
         tree,
@@ -61,7 +73,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
       console.error(e instanceof Error ? e.message : "Matching failed");
       return undefined;
     });
-    const plan = applyChanges(tree, [...answer, ...checked.changes], checked.unsure, {
+    const plan = applyChanges(tree, checked.changes, checked.unsure, {
+      yes,
       clipId: clip.id,
       language: clip.language,
       words: clip.words,
@@ -73,12 +86,24 @@ export async function POST(_: Request, { params }: { params: Promise<{ token: st
     plan.problems.unshift(...checked.problems);
     await db.commit(clip, plan);
     const { people, links, orders, stories } = plan.save;
-    const learned = [people, links, orders, stories, plan.forget, plan.remove.links, plan.questions].some((l) => l.length > 0);
+    // The same name said again is an answer too: it was right.
+    const isNameGiven = last?.expects?.kind === "rename" && checked.changes.some((c) => c.op === "rename_person");
+    const learned = isNameGiven || [people, links, orders, stories, plan.forget, plan.remove.links, plan.questions].some((l) => l.length > 0);
+    // Someone else was named while a name was being put right. The right name is still wanted.
+    const isBesideName = last?.expects?.kind === "rename" && !isNameGiven;
+    const isCorrection = learned && (isBesideName || onlyCorrects(last?.expects ?? null, checked.changes, tree));
+    // Something else was said. It is kept, and the question comes round once more after the others.
+    if (learned && !isCorrection && last?.key && !hasAnswer(last.expects, checked.changes, tree, plan) && canWait(last, await db.askedKeys(family.id, session.id))) {
+      await db.postpone(session.id, last.id);
+    }
+    const heard = isCorrection ? "corrected" : learned ? "learned" : (on_yes && saysNo(clip.transcript)) || ((on_yes || last?.expects) && saysNobody(clip.transcript)) ? "passed" : "nothing";
+    await keepYes(heard === "nothing");
     const old = new Set(tree.people.filter((p) => !p.is_placeholder).map((p) => p.id));
     return Response.json({
       tree: await showTree(family.id),
-      heard: learned && onlyCorrects(last?.expects ?? null, checked.changes, tree) ? "corrected" : learned ? "learned" : (last?.on_yes || last?.expects) && saysNobody(clip.transcript) ? "passed" : "nothing",
+      heard,
       added: people.filter((p) => !p.is_placeholder && !old.has(p.id)).map((p) => p.id),
+      renamed: checked.changes.flatMap((c) => (c.op === "rename_person" ? [c.person] : [])),
     });
   } catch (e) {
     return failFrom(e);

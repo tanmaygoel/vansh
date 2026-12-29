@@ -3,6 +3,7 @@ import { chat, type Message } from "@/lib/sarvam/chat";
 import { z } from "zod";
 import { isBareAnswer, type Expects } from "./agenda";
 import { checkChanges, parseReply, type Change, type CheckedChanges } from "./changes";
+import { isNotAName } from "./heard-words";
 import { quotedIn } from "./names";
 import type { Tree, Word } from "./types";
 import { RELATION_WORDS } from "./words";
@@ -106,7 +107,7 @@ async function readNames(question: string, transcript: string): Promise<Change[]
   try {
     return namesSchema
       .parse(parseReply(reply))
-      .names.filter((n) => quotedIn(n.name, transcript))
+      .names.filter((n) => quotedIn(n.name, transcript) && !isNotAName(n.name))
       .map((n, i) => ({ op: "add_person", temp_id: `p${i + 1}`, ...n, evidence: transcript }));
   } catch {
     return [];
@@ -115,7 +116,8 @@ async function readNames(question: string, transcript: string): Promise<Change[]
 
 /** Asks Sarvam 105B what a piece of speech says, and keeps only what the speech supports. */
 export async function understand(heard: Heard): Promise<CheckedChanges> {
-  if (heard.expects?.kind === "names" && heard.lastQuestion && isBareAnswer(heard.transcript)) {
+  const asksForNames = heard.expects?.kind === "names" || heard.expects?.kind === "rename";
+  if (asksForNames && heard.lastQuestion && isBareAnswer(heard.transcript)) {
     const changes = await readNames(heard.lastQuestion, heard.transcript);
     if (changes.length) return { changes, unsure: [], problems: [] };
   }
@@ -147,7 +149,7 @@ export async function understand(heard: Heard): Promise<CheckedChanges> {
         wordCount: heard.words.length,
         known: new Set(toLong.keys()),
         teller: toShort.get(heard.tellerId)!,
-        asksForNames: heard.expects?.kind === "names",
+        asksForNames,
       });
       return { ...checked, reply };
     } catch (e) {

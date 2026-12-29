@@ -1,4 +1,5 @@
 import "server-only";
+import { LATER } from "@/lib/family/agenda";
 import type { ClipText } from "@/lib/family/moments";
 import type { Story, Tree } from "@/lib/family/types";
 import type { AskedQuestion, Clip, Facts, Family, Invite, Session, Store } from "./types";
@@ -175,7 +176,15 @@ export function postgresStore(query: Query, files: Files): Store {
         [c.id, c.family_id, c.session_id, c.storage_path, c.transcript, JSON.stringify(c.words), c.language],
       );
     },
-    async commit(clip, { save, remove, merge, forget, questions, problems }) {
+    async dropParts(sessionId, ids) {
+      const gone = await all<{ storage_path: string | null }>(
+        "delete from clips where session_id = $1 and id = any($2::uuid[]) and not understood returning storage_path",
+        sessionId,
+        ids,
+      );
+      for (const { storage_path } of gone) if (storage_path) await files.removeAll(storage_path);
+    },
+    async commit(clip, { save, remove, merge, forget, renamed, questions, problems }) {
       const row = await one<{ saved: boolean }>(
         "select commit_plan($1, $2, $3, $4::jsonb) as saved",
         clip.family_id,
@@ -183,6 +192,9 @@ export function postgresStore(query: Query, files: Files): Store {
         clip.id,
         JSON.stringify({ save, remove, merge, forget, questions, problems }),
       );
+      // commit_plan leaves these two as they were, but a corrected name comes from another recording.
+      const names = row!.saved ? save.people.filter((p) => renamed.includes(p.id)) : [];
+      for (const p of names) await query("update people set clip_id = $3, evidence = $4 where family_id = $1 and id = $2", [clip.family_id, p.id, p.clip_id, p.evidence]);
       return row!.saved;
     },
     questions: (sessionId) =>
@@ -197,15 +209,32 @@ export function postgresStore(query: Query, files: Files): Store {
           q.expects && JSON.stringify(q.expects),
         ]);
       } else {
-        await query("insert into questions (family_id, session_id, text, about, key, expects, asked_at) values ($1, $2, $3, $4, $5, $6::jsonb, now())", [
+        const added = await one<{ id: string }>(
+          "insert into questions (family_id, session_id, text, about, key, expects, asked_at) values ($1, $2, $3, $4, $5, $6::jsonb, now()) returning id",
           session.family_id,
           session.id,
           q.text,
           q.about,
           q.key,
           q.expects && JSON.stringify(q.expects),
-        ]);
+        );
+        return added!.id;
       }
+      return q.id;
+    },
+    async keepYes(sessionId, id, change) {
+      await query("update questions set on_yes = $3::jsonb where session_id = $1 and id = $2", [sessionId, id, JSON.stringify(change)]);
+    },
+    async postpone(sessionId, id) {
+      await query("update questions set key = $3::text || key where session_id = $1 and id = $2 and key is not null", [sessionId, id, LATER]);
+    },
+    async reopen(sessionId, id) {
+      // One with a key is made again from the tree. The others exist only here.
+      await query(
+        `with gone as (delete from questions where session_id = $1 and id = $2 and key is not null)
+         update questions set asked_at = null where session_id = $1 and id = $2 and key is null`,
+        [sessionId, id],
+      );
     },
     askedKeys: async (familyId, sessionId) =>
       new Set(

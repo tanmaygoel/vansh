@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Conversation, micProblem, type Heard, type Phase, type Sender } from "@/lib/conversation";
+import { Conversation, micProblem, type Asked, type Heard, type Phase, type Sender } from "@/lib/conversation";
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
+import { inLanguage } from "@/lib/messages";
 
 /** Warns before the page is closed while a recording has not been sent. */
 export function useUnsent() {
@@ -17,8 +18,19 @@ export function useUnsent() {
   return { unsent, report: (count: number, stuck: string) => setUnsent({ count, stuck }) };
 }
 
-export function Unsent({ unsent, sender }: { unsent: { count: number; stuck: string }; sender: Sender | undefined }) {
-  if (!unsent.stuck) return unsent.count > 0 && <p className="soft">Adding to the tree…</p>;
+export function Unsent({ unsent, sender, language = "en-IN" }: { unsent: { count: number; stuck: string }; sender: Sender | undefined; language?: Language }) {
+  const isHindi = language === "hi-IN";
+  if (!unsent.stuck) return unsent.count > 0 && <p className="soft">{isHindi ? "परिवार में जोड़ रहे हैं…" : "Adding to the tree…"}</p>;
+  if (isHindi) {
+    return (
+      <div role="alert" lang="hi">
+        <p className="error">{inLanguage(unsent.stuck, language)} आपकी बात इसी फ़ोन पर सुरक्षित है। यह पेज खुला रखिए।</p>
+        <button className="button plain" onClick={() => void sender?.send()}>
+          फिर से भेजिए
+        </button>
+      </div>
+    );
+  }
   return (
     <div role="alert">
       <p className="error">
@@ -39,16 +51,19 @@ interface Options {
   onTree: (tree: Tree) => void;
 }
 
+const NOTHING: Asked = { text: "", about: null, expects: null };
+
 /** The last thing said, and what came of it. */
 export interface LastHeard {
   text: string;
   result: Heard["result"] | "waiting";
   added: string[];
+  renamed: string[];
 }
 
 export function useConversation({ token, teller, language, onTree }: Options) {
   const [state, setState] = useState<"idle" | "starting" | "listening">("idle");
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState<Asked>(NOTHING);
   const [heard, setHeard] = useState<LastHeard | null>(null);
   /** How many pieces of speech were kept. */
   const [spoken, setSpoken] = useState(0);
@@ -70,25 +85,29 @@ export function useConversation({ token, teller, language, onTree }: Options) {
     setHeard(null);
     setMissed(0);
     const conversation = new Conversation(`/api/f/${token}`, {
-      question: (text) => {
-        setQuestion(text);
+      question: (asked) => {
+        setQuestion(asked);
         setMissed(0);
       },
       line: ({ text }) => {
-        setHeard({ text, result: "waiting", added: [] });
+        setHeard({ text, result: "waiting", added: [], renamed: [] });
         setSpoken((n) => n + 1);
       },
-      heard: ({ text, result, added }) => {
-        setHeard({ text, result, added });
+      heard: ({ text, result, added, renamed }) => {
+        setHeard({ text, result, added, renamed });
         setMissed((n) => (result === "nothing" ? n + 1 : 0));
       },
       tree: onTree,
       unsent: report,
       phase: setPhase,
+      byTap: (on) => {
+        setByTap(on);
+        setMissed(0);
+      },
       finished: (message) => {
-        setError(message);
+        setError(inLanguage(message, language));
         setState("idle");
-        setQuestion("");
+        setQuestion(NOTHING);
       },
     });
     talk.current = conversation;
@@ -100,7 +119,7 @@ export function useConversation({ token, teller, language, onTree }: Options) {
       if (!conversation.stopped) setState("listening");
     } catch (e) {
       conversation.stop();
-      setError(micProblem(e));
+      setError(inLanguage(micProblem(e), language));
       setState("idle");
     }
   }
@@ -108,13 +127,13 @@ export function useConversation({ token, teller, language, onTree }: Options) {
   function stop() {
     talk.current?.stop();
     setState("idle");
-    setQuestion("");
+    setQuestion(NOTHING);
   }
 
   function toggleMute() {
     talk.current?.mute(!muted);
     setMuted(!muted);
-    setQuestion("");
+    setQuestion(NOTHING);
   }
 
   function toggleTap() {
@@ -124,7 +143,9 @@ export function useConversation({ token, teller, language, onTree }: Options) {
 
   return {
     state,
-    question,
+    question: question.text,
+    /** Who the question is about, and what its answer will be. */
+    asked: question,
     heard,
     spoken,
     missed,
@@ -139,6 +160,7 @@ export function useConversation({ token, teller, language, onTree }: Options) {
     toggleTap,
     done: () => talk.current?.done(),
     skip: () => talk.current?.skip(),
+    correct: (person: string) => talk.current?.correct(person),
     talk: () => talk.current?.talk(),
     sender: talk.current?.sender,
   };

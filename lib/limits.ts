@@ -16,7 +16,7 @@ export type Limits = typeof LIMITS;
 /** Which limit was reached. */
 export type Reached = "family" | "site";
 
-const MESSAGES: Record<Reached, string> = {
+export const MESSAGES: Record<Reached, string> = {
   family: "That is all Vansh can hear from this family today. The tree is saved at this link. Please come back tomorrow.",
   site: "Vansh has talked to as many families as it can today. The tree is saved at this link. Please come back tomorrow.",
 };

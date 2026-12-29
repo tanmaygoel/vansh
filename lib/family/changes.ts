@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ownRelation, parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
+import { isNotAName, ownRelation, parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
 import { quotedIn } from "./names";
 import { genderOf, RELATION_WORDS } from "./words";
 import { commonYear } from "./years";
@@ -59,7 +59,8 @@ const changeSchema = z.discriminatedUnion("op", [
   }),
 ]);
 
-export type Change = z.infer<typeof changeSchema>;
+/** `again` marks a second marriage that the speaker has said yes to. It is not in the schema, so a model cannot set it. */
+export type Change = z.infer<typeof changeSchema> & { again?: true };
 
 const unsureSchema = z.object({ question: z.string().min(1).max(200), about: ref.nullish() });
 export type Unsure = z.infer<typeof unsureSchema>;
@@ -160,6 +161,10 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
     if (NEEDED[change.op]?.test(ctx.transcript) === false) return;
     if ((change.op === "add_person" || change.op === "rename_person") && ![ctx.transcript, ...ctx.recent].some((t) => quotedIn(change.name, t))) {
       problems.push(`${at}: name "${change.name}" was not said. Copy it exactly as the transcript spells it.`);
+      return;
+    }
+    if ((change.op === "add_person" || change.op === "rename_person") && isNotAName(change.name)) {
+      problems.push(`${at}: "${change.name}" is not a person's name. Leave this person out.`);
       return;
     }
     if (change.op === "add_relation" || change.op === "move_person" || (change.op === "add_link" && change.type === "parent_of")) {

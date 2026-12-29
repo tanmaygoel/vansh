@@ -242,6 +242,39 @@ describe.each([
     expect((await db.audio(c.storage_path!))?.byteLength).toBe(8);
   });
 
+  it("gives a yes its meaning back when something else was heard first", async () => {
+    const { session, me } = await begin();
+    const id = await db.markAsked(session, { id: null, text: "?", about: null, key: "k", expects: null });
+    const change = relate(me.id, "bhai", me.id);
+    await db.keepYes(session.id, id, change);
+    expect(await db.questions(session.id)).toMatchObject([{ id, key: "k", on_yes: change }]);
+  });
+
+  it("points a corrected name to the recording it was said in", async () => {
+    const { say, clip, family } = await begin();
+    await say("maa", "Sushila");
+    const c = await clip();
+    const before = await db.tree(family.id);
+    const mother = before.people.find((p) => p.names.latin === "Sushila")!;
+    const plan = applyChanges(before, [{ op: "rename_person", person: mother.id, name: "Sunita", name_latin: "Sunita", evidence: "Sunita" }], [], { clipId: c.id, language: "hi-IN", words: [], newId: randomUUID });
+    await db.commit(c, plan);
+    expect((await db.tree(family.id)).people.find((p) => p.id === mother.id)).toMatchObject({ names: { latin: "Sunita" }, clip_id: c.id, evidence: "Sunita" });
+  });
+
+  it("deletes the parts of an answer, but never one that taught the tree something", async () => {
+    const { clip, session, say, family } = await begin();
+    const other = await begin();
+    const [part, longer, foreign] = [await clip(), await clip(), await other.clip()];
+    await say("mama", "Vinod");
+    const learned = (await db.recentClips(session.id, 9)).find((c) => c.understood)!;
+    await db.dropParts(session.id, [part.id, learned.id, foreign.id, randomUUID()]);
+    expect(await db.clip(family.id, part.id)).toBeNull();
+    expect(await db.audio(part.storage_path!)).toBeNull();
+    expect((await db.audio(longer.storage_path!))?.byteLength).toBe(8);
+    expect(await db.clip(family.id, learned.id)).toMatchObject({ understood: true });
+    expect(await db.clip(other.family.id, foreign.id)).not.toBeNull();
+  });
+
   it("returns the latest clips, oldest first", async () => {
     const { clip, session } = await begin();
     const ids = [(await clip()).id, (await clip()).id, (await clip()).id];
@@ -276,6 +309,26 @@ describe.each([
     expect([...(await db.askedKeys(session.family_id, session.id))]).toEqual(["father"]);
     const later = await db.createSession({ family_id: session.family_id, teller_person: session.teller_person, language: "hi-IN" });
     expect([...(await db.askedKeys(session.family_id, later.id))]).toEqual([]);
+  });
+
+  it("puts off a question that got no answer, and takes back one that was interrupted", async () => {
+    const { say, session } = await begin();
+    await say("bua", "Kiran");
+    const last = async () => (await db.questions(session.id)).filter((q) => q.asked_at).at(-1);
+    const keys = async () => [...(await db.askedKeys(session.family_id, session.id))];
+    await db.markAsked(session, { id: null, text: "Father?", about: null, key: "father", expects: null });
+    await db.postpone(session.id, (await last())!.id);
+    expect(await keys()).toEqual(["later:father"]);
+    await db.reopen(session.id, (await last())!.id);
+    expect(await keys()).toEqual([]);
+
+    const waiting = (await db.questions(session.id)).find((q) => q.text === "Kiran?")!;
+    await db.markAsked(session, waiting);
+    // Only a question with a key can be put off. One that came from something unclear is asked again as it was.
+    await db.postpone(session.id, waiting.id);
+    expect(await keys()).toEqual([]);
+    await db.reopen(session.id, waiting.id);
+    expect((await db.questions(session.id)).find((q) => q.id === waiting.id)).toMatchObject({ text: "Kiran?", asked_at: null });
   });
 
   it("tracks which questions were asked", async () => {
