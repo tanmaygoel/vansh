@@ -143,6 +143,23 @@ const BY_AGE: Partial<Record<RelationWord, [older: RelationWord, younger: Relati
   bhai: ["bada_bhai", "chhota_bhai"],
   behen: ["badi_behen", "chhoti_behen"],
 };
+const SIBLING = new Map(Object.entries(BY_AGE).flatMap(([plain, ages]) => [plain as RelationWord, ...ages!].map((w) => [w, plain as RelationWord] as const)));
+
+/** The model has called a "छोटी बहन" an older sister. The age that was said just before the word decides. */
+export function siblingByAge(word: RelationWord, evidence: string): RelationWord {
+  const plain = SIBLING.get(word);
+  if (!plain) return word;
+  const said = normalise(evidence).split(" ");
+  const ages = new Set(said.flatMap((w, i) => (!SUPPORTS.get(said[i + 1] ?? "")?.includes(plain) ? [] : OLDER.includes(w) ? [0] : YOUNGER.includes(w) ? [1] : [])));
+  return ages.size === 1 ? BY_AGE[plain]![[...ages][0]!]! : word;
+}
+
+/** "Behen" can be the older or the younger one. Two different ages cannot be one person. */
+export const canBeSameRelation = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((w) => w.replaceAll(" ", "_") as RelationWord);
+  return x === y || (SIBLING.has(x!) && SIBLING.get(x!) === SIBLING.get(y!) && [x, y].includes(SIBLING.get(x!)));
+};
+
 /** What can stand between a relation and the name: "meri bua ji ka naam Kiran", "my father's name is Kailash". */
 const BETWEEN = "(?: (?:जी|ji|श्री|shri))?(?: (?:का|की|ka|ki|s) (?:नाम|naam|name))?(?: (?:is|was))?";
 

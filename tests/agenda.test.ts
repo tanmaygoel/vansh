@@ -195,3 +195,14 @@ describe("a question for one relative", () => {
     expect(suggest(tree, [], tree.people[0]!.id, before, "hi")).not.toBeNull();
   });
 });
+
+describe("the age of a brother or sister", () => {
+  it.each([
+    ["chhoti_behen", "छोटी बहन नीला डॉक्टर बनी"],
+    ["badi_behen", "मेरी बड़ी बहन नीला"],
+    ["badi_behen", "नीला मेरी बहन है"],
+  ])("is %s in %s", (word, said) => {
+    const { changes } = check([add("p1", "नीला"), { op: "add_relation", person: "p1", word: "badi_behen", of: "e1", evidence: said }].map((c) => ({ ...c, evidence: said })), said, ["e1"]);
+    expect(changes.find((c) => c.op === "add_relation")).toMatchObject({ word });
+  });
+});

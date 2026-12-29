@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isNotAName, ownRelation, parentLinkProblem, relationProblem, toRelationWord } from "./heard-words";
+import { isNotAName, ownRelation, parentLinkProblem, relationProblem, siblingByAge, toRelationWord } from "./heard-words";
 import { quotedIn } from "./names";
 import { genderOf, RELATION_WORDS } from "./words";
 import { commonYear } from "./years";
@@ -167,6 +167,7 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
       problems.push(`${at}: "${change.name}" is not a person's name. Leave this person out.`);
       return;
     }
+    if (change.op === "add_relation" || change.op === "move_person") change.word = siblingByAge(change.word, change.evidence);
     if (change.op === "add_relation" || change.op === "move_person" || (change.op === "add_link" && change.type === "parent_of")) {
       const wrong = change.op !== "add_link" ? relationProblem(change, ctx.teller) : parentLinkProblem(change.evidence);
       if (wrong) {
@@ -175,6 +176,8 @@ export function checkChanges(raw: unknown, ctx: CheckContext): CheckedChanges {
       }
     }
     if (change.op === "add_person" || change.op === "update_person") {
+      // "The first doctor in our house" once gave someone "our house" as a home town.
+      if (change.place && /(?:^|\s)(?:घर|ghar|home|house|family|परिवार)$/iu.test(change.place.trim())) change.place = null;
       for (const field of ["birth_year", "death_year"] as const) {
         if (!change[field]) continue;
         const year = commonYear(change[field], ctx.transcript);

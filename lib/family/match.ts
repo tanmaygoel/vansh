@@ -1,4 +1,5 @@
 import type { Change } from "./changes";
+import { canBeSameRelation } from "./heard-words";
 import { looksLike, nameKeys, sharesName } from "./names";
 import { relationsFrom } from "./relations";
 import { displayName, type Tree } from "./types";
@@ -41,7 +42,7 @@ export function findPairs(tree: Tree, changes: Change[], tellerId: string): Pair
       if (p.is_placeholder || (c.gender && p.gender && c.gender !== p.gender)) continue;
       const known = calls.get(p.id)?.latin;
       const ofTeller = said.filter((r) => r.of === tellerId);
-      const sameRelation = !!known && ofTeller.some((r) => plain(r.word) === known);
+      const sameRelation = !!known && ofTeller.some((r) => canBeSameRelation(r.word, known));
       const exact = sharesName(p, as);
       if (exact && (said.length === 0 || sameRelation)) {
         found.push({ temp_id: c.temp_id, person: p.id, question: null });

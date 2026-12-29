@@ -51,6 +51,13 @@ describe("new names that could be someone on the tree", () => {
     expect(names).toBe(2);
   });
 
+  it("knows a younger sister when she is only called a sister", async () => {
+    const tree = say(teller(), "chhoti_behen", "Neela").tree;
+    const { ask, names } = await hear(tree, [add("p1", "Neela"), relate("p1", "behen")], 0);
+    expect(ask).not.toHaveBeenCalled();
+    expect(names).toBe(2);
+  });
+
   it("does ask about the same name in another relation", async () => {
     const { ask, names } = await hear(family(), [add("p1", "Ramesh"), relate("p1", "mama")], 0.05);
     expect(ask).toHaveBeenCalledOnce();
