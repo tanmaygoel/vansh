@@ -271,7 +271,7 @@ input, select, textarea {
   .panel { width: 100%; height: 52dvh; max-height: none; border-radius: 1rem 1rem 0 0; }
 }
 
-.more { display: grid; gap: .5rem; max-width: 36rem; }
+.more { display: grid; align-content: start; gap: .5rem; max-width: 36rem; }
 .more details { border-top: 1px solid var(--edge); }
 .more summary { min-height: 3rem; padding: .6rem 0; font-weight: 600; cursor: pointer; }
 .more form { padding-bottom: 1.5rem; }
