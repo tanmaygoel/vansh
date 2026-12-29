@@ -16,6 +16,13 @@ const KEEP_AFTER = ms(200);
 const MIN_SPEECH = ms(160);
 const QUIETEST_SPEECH = 0.006;
 const LOUDEST_ROOM = 0.02;
+/**
+ * A television or people in the next room are speech too, so silence never comes. But they are quieter than whoever holds the phone.
+ * Sound below this share of the speaker's own loudness is the room, and the speaker has stopped.
+ */
+const ROOM_SHARE = 0.3;
+/** How much of the speaker's loudness is remembered from one 20 ms to the next while nobody speaks: half is gone in 5 seconds, so a softer relative can take over. */
+const FORGET = 0.5 ** (1 / ms(5_000));
 
 const loudness = (f: Float32Array) => Math.sqrt(f.reduce((sum, x) => sum + x * x, 0) / f.length);
 
@@ -28,6 +35,11 @@ export class Segmenter {
   private loud = 0;
   private quiet = 0;
   private spoken = 0;
+  /** Sound at the end of the piece that is silence even without comparing it to the speaker. Only this is cut off. */
+  private silent = 0;
+  /** Loudness over about 100 ms, and the most it has been: how loud the speaker is. */
+  private level = 0;
+  private voice = 0;
   speaking = false;
 
   constructor(private readonly onPiece: (samples: Float32Array) => void) {}
@@ -52,15 +64,18 @@ export class Segmenter {
     this.rest = new Float32Array(0);
     this.frames = [];
     this.lead = [];
-    this.loud = this.quiet = this.spoken = 0;
+    this.loud = this.quiet = this.silent = this.spoken = 0;
     this.speaking = false;
   }
 
   private frame(f: Float32Array): void {
     const level = loudness(f);
-    const isSpeech = level > Math.max(QUIETEST_SPEECH, this.floor * 3);
+    const isSound = level > Math.max(QUIETEST_SPEECH, this.floor * 3);
+    this.level += (level - this.level) * 0.2;
+    const isSpeech = isSound && level > this.voice * ROOM_SHARE;
+    this.voice = this.speaking ? Math.max(this.voice, this.level) : this.voice * FORGET;
     // The room's own noise: follows quiet quickly and loudness slowly.
-    this.floor += (level - this.floor) * (level < this.floor ? 0.2 : isSpeech ? 0.0001 : 0.02);
+    this.floor += (level - this.floor) * (level < this.floor ? 0.2 : isSound ? 0.0001 : 0.02);
     this.floor = Math.min(this.floor, LOUDEST_ROOM);
 
     if (!this.speaking) {
@@ -72,7 +87,7 @@ export class Segmenter {
       this.frames = this.lead;
       this.lead = [];
       this.spoken = this.loud;
-      this.quiet = 0;
+      this.quiet = this.silent = 0;
       return;
     }
 
@@ -83,12 +98,13 @@ export class Segmenter {
     } else {
       this.quiet++;
     }
-    const pause = this.frames.length > LONG ? SHORT_PAUSE : PAUSE;
-    if (this.quiet >= pause || this.frames.length >= MAX) this.finish();
+    this.silent = isSound ? 0 : this.silent + 1;
+    const isBreath = this.frames.length > LONG && this.silent >= SHORT_PAUSE;
+    if (this.quiet >= PAUSE || isBreath || this.frames.length >= MAX) this.finish();
   }
 
   private finish(): void {
-    const extra = Math.max(0, this.quiet - KEEP_AFTER);
+    const extra = Math.max(0, this.silent - KEEP_AFTER);
     const kept = extra ? this.frames.slice(0, -extra) : this.frames;
     const enough = this.spoken >= MIN_SPEECH;
     this.reset();

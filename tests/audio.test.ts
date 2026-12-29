@@ -34,6 +34,19 @@ describe("Segmenter", () => {
     expect(Math.max(...out)).toBeLessThan(30);
     expect(out.reduce((a, b) => a + b)).toBeGreaterThan(69.8);
   });
+  it("hears the end of an answer over a television", () => {
+    const over = (seconds: number, level: number) => tone(seconds, level).map((x, i) => x + Math.sin(i / 7) * 0.02);
+    const out = pieces(tone(1, 0.02), over(2, 0.2), tone(4, 0.02));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toBeLessThan(4.6);
+  });
+  it("still hears a softer relative who answers later", () => {
+    expect(pieces(hush(1), tone(2, 0.3), hush(6), tone(2, 0.05), hush(1.5))).toHaveLength(2);
+  });
+  it("keeps a last word that is said softly", () => {
+    const [length] = pieces(hush(1), tone(2, 0.3), tone(0.5, 0.05), hush(2));
+    expect(length).toBeGreaterThan(2.6);
+  });
   it("ignores silence and a single knock", () => {
     expect(pieces(hush(2), tone(0.1), hush(2))).toEqual([]);
   });
