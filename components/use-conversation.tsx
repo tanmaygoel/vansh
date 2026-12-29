@@ -5,6 +5,7 @@ import { Conversation, micProblem, type Asked, type Heard, type Phase, type Send
 import type { Tree } from "@/lib/family/types";
 import type { Language } from "@/lib/languages";
 import { inLanguage } from "@/lib/messages";
+import { post } from "@/lib/post";
 
 /** Warns before the page is closed while a recording has not been sent. */
 export function useUnsent() {
@@ -75,6 +76,14 @@ export function useConversation({ token, teller, language, onTree }: Options) {
   const [byTap, setByTap] = useState(false);
   const { unsent, report } = useUnsent();
   const talk = useRef<Conversation | null>(null);
+  /** When each step happened, never what was said. It is sent only when something goes wrong. */
+  const steps = useRef<{ from: number; list: [number, string][] }>({ from: 0, list: [] });
+  const note = (what: string) => steps.current.list.push([(Date.now() - steps.current.from) / 1000, what]);
+
+  async function tellTrouble(why: "pressed" | "stopped"): Promise<void> {
+    const device = /iPhone|iPad/.test(navigator.userAgent) ? "iphone" : /Android/.test(navigator.userAgent) ? "android" : "computer";
+    await post(`/api/f/${token}/trouble`, { why, device, language, steps: steps.current.list.slice(-60) });
+  }
 
   useEffect(() => () => talk.current?.stop(), []);
 
@@ -84,6 +93,7 @@ export function useConversation({ token, teller, language, onTree }: Options) {
     setError("");
     setHeard(null);
     setMissed(0);
+    steps.current = { from: Date.now(), list: [] };
     const conversation = new Conversation(`/api/f/${token}`, {
       question: (asked) => {
         setQuestion(asked);
@@ -94,17 +104,27 @@ export function useConversation({ token, teller, language, onTree }: Options) {
         setSpoken((n) => n + 1);
       },
       heard: ({ text, result, added, renamed }) => {
+        note(result);
         setHeard({ text, result, added, renamed });
         setMissed((n) => (result === "nothing" ? n + 1 : 0));
       },
       tree: onTree,
-      unsent: report,
-      phase: setPhase,
+      unsent: (count, stuck) => {
+        if (stuck) note("stuck");
+        report(count, stuck);
+      },
+      phase: (now) => {
+        note(now);
+        setPhase(now);
+      },
       byTap: (on) => {
+        note(on ? "tap on" : "tap off");
         setByTap(on);
         setMissed(0);
       },
       finished: (message) => {
+        // Nobody is left to press a button. If this cannot be sent either, the message on the page is what matters.
+        if (message) void tellTrouble("stopped").catch(() => {});
         setError(inLanguage(message, language));
         setState("idle");
         setQuestion(NOTHING);
@@ -158,6 +178,7 @@ export function useConversation({ token, teller, language, onTree }: Options) {
     stop,
     toggleMute,
     toggleTap,
+    trouble: () => tellTrouble("pressed"),
     done: () => talk.current?.done(),
     skip: () => talk.current?.skip(),
     correct: (person: string) => talk.current?.correct(person),

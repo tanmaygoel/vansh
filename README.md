@@ -80,4 +80,5 @@ npm run check:sarvam    # one real round trip through each Sarvam model
 - To limit how many families one network starts, a keyed hash of the network address is kept for a week. The hash changes every day, and the address itself is not stored.
 - Whoever holds the family link can delete the family: the tree, the stories and every recording. A link made for one relative cannot.
 - A QR code in a printed book opens one story. Whoever holds the book can hear it.
+- When someone taps "Something went wrong?", or a conversation stops by itself, only the timing of its steps is written to the server log. No words, names or links are.
 - Recording starts only after the speaker agrees. Recordings stay in private storage and are sent to Sarvam to be transcribed.

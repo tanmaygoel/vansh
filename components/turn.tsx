@@ -31,6 +31,8 @@ const ENGLISH = {
   skip: "I don't know, skip",
   byTap: "Noisy room? Tap to speak",
   open: "Listen all the time",
+  trouble: "Something went wrong?",
+  told: "Thank you, we have noted it. Only the timing was sent, not your words.",
 };
 const HINDI: typeof ENGLISH = {
   vansh: "वंश पूछ रहा है",
@@ -55,6 +57,8 @@ const HINDI: typeof ENGLISH = {
   skip: "पता नहीं, आगे बढ़िए",
   byTap: "शोर है? दबाकर बोलिए",
   open: "बिना दबाए बोलिए",
+  trouble: "कुछ गड़बड़ हुई?",
+  told: "धन्यवाद, लिख लिया। सिर्फ़ समय भेजा गया, आपकी बात नहीं।",
 };
 
 interface Props {
@@ -75,6 +79,7 @@ export function Turn({ token, talk, language, tree, viewer, first = "", onTree }
   const t = isHindi ? HINDI : ENGLISH;
   const [problem, setProblem] = useState("");
   const [chosen, setChosen] = useState("");
+  const [isTold, setTold] = useState(false);
   const { phase, heard, missed, byTap, muted, asked } = talk;
   const isReady = talk.state === "listening";
   const nameOf = isHindi ? nativeName : displayName;
@@ -89,6 +94,16 @@ export function Turn({ token, talk, language, tree, viewer, first = "", onTree }
     setProblem("");
     try {
       onTree((await post<{ tree: Tree }>(`/api/f/${token}/people/${id}`, undefined, "DELETE")).tree);
+    } catch (e) {
+      setProblem(inLanguage((e as Error).message, language));
+    }
+  }
+
+  async function tell() {
+    setProblem("");
+    try {
+      await talk.trouble();
+      setTold(true);
     } catch (e) {
       setProblem(inLanguage((e as Error).message, language));
     }
@@ -175,6 +190,17 @@ export function Turn({ token, talk, language, tree, viewer, first = "", onTree }
             </button>
           )}
         </div>
+      )}
+      {isReady && (
+        <p className="trouble" role="status">
+          {isTold ? (
+            t.told
+          ) : (
+            <button className="link" onClick={() => void tell()}>
+              {t.trouble}
+            </button>
+          )}
+        </p>
       )}
     </div>
   );
