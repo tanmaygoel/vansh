@@ -248,6 +248,8 @@ export class Conversation {
   /** The question as it was spoken, for saying it once more. */
   private spoken: AudioBuffer | null = null;
   private isOpen = false;
+  /** Vansh speaks first. A television that is on already must not keep the first question from being heard. */
+  private begun = false;
   /** When it became the speaker's turn. */
   private since = 0;
   /** Something earlier was put right, so the open question is said again. */
@@ -308,7 +310,7 @@ export class Conversation {
     const down = downsampler(this.context.sampleRate);
     this.mic.port.onmessage = (e: MessageEvent<Float32Array>) => {
       const samples = down(e.data);
-      if (this.playing || this.stopped || (this.byTap && !this.open)) return;
+      if (this.playing || this.stopped || (!this.begun && !this.muted) || (this.byTap && !this.open)) return;
       const wasSpeaking = this.cutter.speaking;
       // A piece can end inside this push, so what it answers is settled before.
       if (!wasSpeaking) this.answering = this.question;
@@ -593,6 +595,7 @@ export class Conversation {
       this.lastSound = Date.now() + RETRY_WAITS[1]!;
     } finally {
       this.asking = false;
+      this.begun = true;
       this.turning = null;
       this.since = Date.now();
       this.show();

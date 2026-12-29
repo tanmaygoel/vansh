@@ -4,7 +4,7 @@ import { Conversation, type Heard } from "@/lib/conversation";
 import { teller } from "./helpers";
 
 /** A whole conversation with a made-up microphone, loudspeaker and server. */
-async function rig({ said = [], results = [], byTap = false }: { said?: string[]; results?: Heard["result"][]; byTap?: boolean } = {}) {
+async function rig({ said = [], results = [], byTap = false, before = false }: { said?: string[]; results?: Heard["result"][]; byTap?: boolean; before?: boolean } = {}) {
   const questions: Record<string, unknown>[] = [];
   const clips: { seconds: number; question: FormDataEntryValue | null }[] = [];
   const read: unknown[] = [];
@@ -63,7 +63,7 @@ async function rig({ said = [], results = [], byTap = false }: { said?: string[]
     }
   };
   void talk.start("me", "hi-IN");
-  await room(5);
+  await room(5, before);
   return { talk, room, questions, clips, read, tracks, seen, back: () => listeners.get("visibilitychange")!() };
 }
 
@@ -86,9 +86,18 @@ describe("a whole conversation", () => {
   it("asks the next question although a television goes on talking", async () => {
     const { room, questions, seen } = await rig({ said: ["कैलाश"], results: ["learned", "nothing", "nothing"] });
     await room(2, true);
-    await room(14, 0.04);
+    await room(14, 0.055);
     expect(questions.length).toBeGreaterThanOrEqual(2);
     expect(seen.spoken).toBeGreaterThanOrEqual(2);
+  });
+
+  it("speaks the first question although a television is on already, and knows what is answered", async () => {
+    const { room, clips, read, seen } = await rig({ said: ["कैलाश"], before: true });
+    expect(seen.spoken).toBe(1);
+    await room(1, true);
+    await room(6);
+    expect(read).toEqual(["q1"]);
+    expect(clips[0]!.question).toBe("q1");
   });
 
   it("still waits for the person who answers, when they speak more softly than before", async () => {

@@ -25,7 +25,7 @@ const ROOM_SHARE = 0.3;
 const FORGET = 0.5 ** (1 / ms(5_000));
 
 /** A sound is compared with whoever answers only after this long, because a voice starts softly. */
-const JUDGE_AFTER = ms(800);
+const JUDGE_AFTER = ms(600);
 /** Below this share of their loudness it is somebody, or something, further from the phone. */
 const FAR_SHARE = 0.35;
 
